@@ -1007,7 +1007,7 @@ const handleShare = async (dataToShare: any) => {
             return; 
         }
 
-        const shareUrl = `https://getakasha.app/s/${shortCode}`; // Prêt pour ton futur nom de domaine
+        const shareUrl = `https://getakasha.vercel.app/s/${shortCode}`;
         await navigator.clipboard.writeText(shareUrl);
         
         setShareCopied(true);
