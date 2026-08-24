@@ -969,48 +969,45 @@ const DetailModal: React.FC<{
 
   const [editCoverUrl, setEditCoverUrl] = useState('');
   const [shareCopied, setShareCopied] = useState(false);
+  const [shareError, setShareError] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
 
   // Fonction pour générer une chaîne aléatoire de 6 caractères
 const generateShortCode = () => Math.random().toString(36).substring(2, 8);
 
-const handleShare = async (localData: any) => {
-    setIsSharing(true); // On lance le chargement
-    
+const handleShare = async (dataToShare: any) => {
+    setIsSharing(true); 
+    setShareError(false); // Réinitialisation à chaque nouvelle tentative
+
     try {
-        // 1. On vérifie que l'utilisateur est bien connecté
         const { data: { session } } = await supabase.auth.getSession();
-        
         if (!session) {
             console.error("Tu dois être connecté pour partager.");
-            alert("Veuillez vous connecter pour partager ce lien.");
+            setShareError(true);
+            setTimeout(() => setShareError(false), 2000);
             setIsSharing(false);
             return;
         }
 
         const shortCode = generateShortCode();
         
-        // 2. On envoie les données AVEC l'ID de l'utilisateur pour satisfaire le RLS
         const { error } = await supabase
             .from('shared_links')
             .insert([{ 
                 id: shortCode, 
-                media_data: localData,
-                user_id: session.user.id // Injection explicite obligatoire
+                media_data: dataToShare, // Utilisation de la donnée passée en paramètre
+                user_id: session.user.id 
             }]);
 
         if (error) {
-            // Affiche l'erreur exacte dans la console pour faciliter le débogage
-            console.error("Supabase a refusé l'insertion :", error.message, error.details);
-            alert("Erreur lors de la création du lien.");
+            console.error("Supabase a refusé l'insertion :", error.message);
+            setShareError(true);
+            setTimeout(() => setShareError(false), 2000);
             setIsSharing(false);
             return; 
         }
 
-        // 3. La base a accepté, on génère l'URL vitrine
-        const shareUrl = `https://getakasha.vercel.app/s/${shortCode}`;
-        
-        // 4. On copie et on lance l'animation
+        const shareUrl = `https://getakasha.app/s/${shortCode}`; // Prêt pour ton futur nom de domaine
         await navigator.clipboard.writeText(shareUrl);
         
         setShareCopied(true);
@@ -1018,8 +1015,10 @@ const handleShare = async (localData: any) => {
 
     } catch (err) {
         console.error("Erreur inattendue :", err);
+        setShareError(true);
+        setTimeout(() => setShareError(false), 2000);
     } finally {
-        setIsSharing(false); // On coupe le chargement quoiqu'il arrive
+        setIsSharing(false); 
     }
 };
 
@@ -1449,12 +1448,23 @@ const handleShare = async (localData: any) => {
                 <CalendarIcon size={14} /> {t('date-de-sortie')}
               </button>
               <button
-                onClick={() => handleShare(trackedItem)}
-                disabled={isSharing}
-                className={`flex items-center gap-1.5 text-xs font-bold bg-[var(--bg-base)] border border-[var(--border-color)] hover:border-[var(--primary)] text-[var(--text-main)] px-3 py-2 rounded-lg transition-colors shadow-sm ${shareCopied ? '!border-emerald-500 !text-emerald-500 bg-emerald-500/10' : 'hover:text-[var(--primary)]'}`}
+                  onClick={() => handleShare(localData)}
+                  disabled={isSharing}
+                  className={`flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg transition-colors shadow-sm border
+                      ${shareCopied ? 'border-emerald-500 text-emerald-500 bg-emerald-500/10' : 
+                        shareError ? 'border-red-500 text-red-500 bg-red-500/10' : 
+                        'bg-[var(--bg-base)] border-[var(--border-color)] hover:border-[var(--primary)] text-[var(--text-main)] hover:text-[var(--primary)]'}
+                  `}
               >
-                {isSharing ? <Loader2 size={14} className="animate-spin" /> : (shareCopied ? <Check size={14} /> : <Share size={14} />)}
-                {shareCopied ? t('lien-copie') : (isSharing ? t('creation') : t('partager'))}
+                  {isSharing ? <Loader2 size={14} className="animate-spin" /> : 
+                  shareCopied ? <Check size={14} /> : 
+                  shareError ? <X size={14} /> : 
+                  <Share size={14} />}
+                  
+                  {shareCopied ? t('lien-copie') : 
+                  shareError ? t('erreur') : 
+                  isSharing ? t('creation') : 
+                  t('partager')}
               </button>
 
             </div>

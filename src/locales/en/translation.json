@@ -276,5 +276,6 @@
   "sauvegarde": "Saved",
   "bloc-note": "Notepad",
   "disponible-sur": "Available on:",
-  "importer-depuis": "Import from..."
+  "importer-depuis": "Import from...",
+  "erreur": "Error"
 }
