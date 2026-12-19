@@ -1,10 +1,12 @@
 {
   "name": "Akasha Tracker",
   "short_name": "Akasha",
-  "description": "Votre mémoire culturelle.",
+  "description": "Votre mémoire culturelle — films, séries, animes, mangas, webtoons et livres.",
+  "lang": "fr",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0B0F19",
+  "background_color": "#2a2a2a",
   "theme_color": "#ce4257",
   "icons": [
     {

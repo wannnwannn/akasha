@@ -1,0 +1,23 @@
+:root {
+  --bg-base: #f0f2f5;
+  --panel-bg: #ffffff;
+  --panel-bg-alt: #e2e8f0;
+  --text-main: #0f172a;
+  --text-muted: #64748b;
+  --border-color: #cbd5e1;
+  --primary: #ce4257;
+  --primary-hover: #e05268;
+  --shadow-color: rgba(252, 11, 43, 0.15);
+}
+
+.dark {
+  --bg-base: #2a2a2a;
+  --panel-bg: #333333;
+  --panel-bg-alt: #1a1a1a;
+  --text-main: #ffffff;
+  --text-muted: #a0a0a0;
+  --border-color: #444444;
+  --primary: #ce4257;
+  --primary-hover: #e05268;
+  --shadow-color: rgba(206, 66, 87, 0.25);
+}
