@@ -9,13 +9,13 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white shadow-lg shadow-[var(--shadow-color)]',
+    'bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-contrast)] border border-[var(--primary-border)] shadow-[0_4px_16px_var(--shadow-color)]',
   secondary:
-    'bg-[var(--bg-base)] hover:bg-[var(--border-color)] text-[var(--text-main)] border border-[var(--border-color)]',
+    'bg-[var(--surface-2)] hover:bg-[var(--surface-hover)] text-[var(--text-main)] border border-[var(--border-color)]',
   danger:
-    'bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30',
+    'bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--danger)] border border-[var(--border-color)]',
   ghost:
-    'hover:bg-[var(--panel-bg)] text-[var(--text-muted)] hover:text-[var(--text-main)]',
+    'bg-transparent hover:bg-[var(--surface-3)] text-[var(--text-muted)] hover:text-[var(--text-main)] border border-transparent',
 };
 
 export const Button = ({
@@ -27,7 +27,7 @@ export const Button = ({
 }: ButtonProps) => (
   <button
     type={type}
-    className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold transition-all active:scale-95 disabled:opacity-50 ${VARIANTS[variant]} ${className}`}
+    className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm tracking-tight transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] disabled:opacity-45 disabled:pointer-events-none ${VARIANTS[variant]} ${className}`}
     {...props}
   >
     {children}

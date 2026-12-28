@@ -1,25 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import {
+  Activity,
+  ArrowUpRight,
   BellRing,
-  BookOpen,
   Check,
-  Clock,
+  ChevronRight,
   Download,
-  Flame,
   FolderHeart,
   Globe,
   Languages,
+  LayoutGrid,
+  List,
   Loader2,
   LogOut,
   Moon,
-  PlayCircle,
   Plus,
   Share,
   Smartphone,
   Sun,
+  Trash2,
   Trophy,
-  Tv,
+  Upload,
   User,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -27,6 +29,7 @@ import { VAPID_PUBLIC_KEY } from '../../config/env';
 import type { LibraryItem, LibraryStatus } from '../../types/media';
 import type { SelectOption } from '../../types/select';
 import type { UserData } from '../../types/user';
+import type { DashboardViewMode } from '../../hooks/useFilters';
 import { useLang } from '../../contexts/LangContext';
 import i18n from '../../locales/i18n';
 import { getTrueProgress } from '../../utils/progress';
@@ -34,7 +37,6 @@ import { parseCsv } from '../../utils/csv';
 import { urlBase64ToUint8Array } from '../../utils/urlBase64ToUint8Array';
 import { fetchTMDB } from '../../services/tmdb';
 import { fetchAniList } from '../../services/anilist';
-import { Button } from '../ui/Button';
 import { CustomSelect } from '../ui/CustomSelect';
 
 interface ProfileScreenProps {
@@ -47,6 +49,8 @@ interface ProfileScreenProps {
   onOpenRanking: () => void;
   fetchLibrary: () => void | Promise<void>;
   onOpenWrapped: (year: number) => void;
+  dashboardViewMode: DashboardViewMode;
+  onChangeDashboardView: (mode: DashboardViewMode) => void;
 }
 
 interface BeforeInstallPromptEvent extends Event {
@@ -72,6 +76,8 @@ export const ProfileScreen = ({
   onOpenRanking,
   fetchLibrary,
   onOpenWrapped,
+  dashboardViewMode,
+  onChangeDashboardView,
 }: ProfileScreenProps) => {
   const { t, lang, setLang } = useLang();
 
@@ -100,7 +106,7 @@ export const ProfileScreen = ({
     }
     noticeTimeoutRef.current = window.setTimeout(
       () => setImportNotice(null),
-      4000
+      3500
     );
   };
 
@@ -135,13 +141,6 @@ export const ProfileScreen = ({
     return sorted.length > 0 ? sorted : [new Date().getFullYear()];
   }, [library]);
 
-  const gradientClasses = [
-    'from-purple-600 via-rose-500 to-amber-500',
-    'from-blue-600 via-teal-500 to-emerald-500',
-    'from-fuchsia-600 via-pink-500 to-orange-500',
-    'from-indigo-600 via-blue-500 to-cyan-500',
-  ];
-
   const totalAdded = library.length;
   const totalCompleted = library.filter(
     (i) => i.status === 'completed'
@@ -174,8 +173,6 @@ export const ProfileScreen = ({
     return acc + getTrueProgress(item) * runtime;
   }, 0);
 
-  const watchTimeHours = (watchTimeMinutes / 60).toFixed(1);
-
   const completionRate =
     totalAdded > 0
       ? Math.round((totalCompleted / totalAdded) * 100)
@@ -188,8 +185,6 @@ export const ProfileScreen = ({
 
   const readRatio =
     totalInteractions > 0 ? 100 - watchRatio : 0;
-
-  const totalEpisodesWatched = totalInteractions;
 
   const timezones = useMemo<SelectOption[]>(() => {
     try {
@@ -440,11 +435,7 @@ export const ProfileScreen = ({
         if (titleFound) updates.title = titleFound;
         if (typeFound) updates.type = typeFound;
 
-        if (
-          coverFound ||
-          realMediaId !== item.media_id ||
-          titleFound
-        ) {
+        if (coverFound || realMediaId !== item.media_id || titleFound) {
           const { error } = await supabase
             .from('user_media')
             .update(updates)
@@ -744,418 +735,598 @@ export const ProfileScreen = ({
     e.target.value = '';
   };
 
-  return (
-    <div className="max-w-2xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500 pb-24 sm:pb-0 pt-6">
-      <div className="bg-[var(--panel-bg)] border border-[var(--border-color)] rounded-3xl p-4 sm:p-10 shadow-2xl">
-        <div className="text-center mb-8">
-          <div className="w-20 h-20 bg-[var(--bg-base)] rounded-full flex items-center justify-center mx-auto mb-4 border-4 border-[var(--border-color)] shadow-xl text-[var(--primary)]">
-            <User size={32} />
-          </div>
-          <h2 className="text-2xl font-black text-[var(--text-main)]">
-            {t('profile.title')}
-          </h2>
-          <p className="text-[var(--text-muted)] font-medium mt-1 mb-6">
-            {String(user.email || '')}
-          </p>
+  const copy =
+    lang === 'fr'
+      ? {
+          stats: 'Statistiques',
+          preferences: 'Préférences',
+          account: 'Compte',
+          installed: 'Installée',
+          browser: 'Navigateur',
+          displayTitle: 'Affichage de la bibliothèque',
+          displayDesc: 'Grille ou liste sur ordinateur.',
+          language: 'Langue',
+          grid: 'Grille',
+          list: 'Liste',
+        }
+      : {
+          stats: 'Statistics',
+          preferences: 'Preferences',
+          account: 'Account',
+          installed: 'Installed',
+          browser: 'Browser',
+          displayTitle: 'Library layout',
+          displayDesc: 'Grid or list on desktop.',
+          language: 'Language',
+          grid: 'Grid',
+          list: 'List',
+        };
 
-          <Button
-            onClick={onOpenRanking}
-            className="mx-auto !px-6 !py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white border-0 shadow-lg shadow-orange-500/20"
-          >
-            <Trophy size={18} /> {t('profile.ranking.button')}
-          </Button>
-        </div>
+  const numberLocale = lang === 'fr' ? 'fr-FR' : 'en-US';
+  const formatInt = new Intl.NumberFormat(numberLocale);
+  const formatWatchTime = new Intl.NumberFormat(numberLocale, {
+    maximumFractionDigits: 1,
+  });
+
+  const email = String(user.email || '');
+  const initial = email.trim().charAt(0).toUpperCase();
+
+  const wrappedYear = wrappedYears[0];
+
+  const cardHeaderClass =
+    'flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)] mb-4';
+  const cardClass =
+    'bg-[var(--panel-bg)] border border-[var(--card-border)] rounded-2xl p-5 sm:p-6';
+
+  return (
+    <div className="relative w-full min-h-screen overflow-x-clip bg-[var(--bg-base)] text-[var(--text-main)]">
+      <div
+        aria-hidden="true"
+        className="akasha-aurora-container"
+        style={{ height: '420px' }}
+      >
+        <div className="akasha-aurora-ribbon akasha-aurora-ribbon-1" />
+        <div className="akasha-aurora-ribbon akasha-aurora-ribbon-2" />
+        <div className="akasha-aurora-ribbon akasha-aurora-ribbon-3" />
+      </div>
+
+      <div className="relative z-10 max-w-[1440px] mx-auto w-full px-4 sm:px-6 lg:px-8 pt-[calc(1.25rem+env(safe-area-inset-top))] md:pt-[calc(var(--navbar-height)+1.5rem)] pb-[calc(10.5rem+env(safe-area-inset-bottom))] md:pb-24">
+        {/* Identité */}
+        <header className="flex items-center justify-between gap-4 mb-8">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="w-14 h-14 shrink-0 rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] backdrop-blur-md flex items-center justify-center text-[var(--text-main)] text-xl font-bold">
+              {initial ? initial : <User size={24} />}
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-2xl font-bold tracking-tight text-[var(--text-main)]">
+                {t('profile.title')}
+              </h1>
+              <p className="text-sm text-[var(--text-muted)] truncate">
+                {email}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="md:hidden w-10 h-10 rounded-xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] backdrop-blur-md flex items-center justify-center text-[var(--text-main)] transition-colors active:scale-[0.96]"
+              aria-label={t('changer-le-theme')}
+              title={t('changer-le-theme')}
+            >
+              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenRanking}
+              className="h-10 px-4 rounded-xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] backdrop-blur-md text-sm font-medium text-[var(--text-main)] flex items-center gap-2 transition-colors active:scale-[0.97]"
+            >
+              <Trophy size={16} className="text-[var(--primary)]" />
+              <span>{t('profile.ranking.button')}</span>
+            </button>
+          </div>
+        </header>
 
         {importNotice && (
           <div
-            className={`mb-6 p-3 text-sm font-bold rounded-xl border ${
+            className={`mb-6 p-3 text-xs font-bold rounded-xl border ${
               importNotice.type === 'success'
-                ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30'
+                ? 'bg-[var(--success-bg)] text-[var(--success-text)] border-[var(--success-border)]'
                 : importNotice.type === 'error'
-                ? 'bg-red-500/10 text-red-500 border-red-500/30'
-                : 'bg-amber-500/10 text-amber-500 border-amber-500/30'
+                ? 'bg-red-500/10 text-red-400 border-red-500/30'
+                : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
             }`}
           >
             {importNotice.message}
           </div>
         )}
 
-        <div className="mb-10 pt-4 border-t border-[var(--border-color)]">
-          <div className="flex items-center gap-2 mb-4">
-            <Flame className="text-rose-500" size={24} />
-            <h3 className="font-black text-xl text-[var(--text-main)]">
-              Wrapped
-            </h3>
-          </div>
-          <div className="flex gap-4 overflow-x-auto custom-scrollbar pb-4 snap-x pr-4">
-            {wrappedYears.map((y, i) => (
-              <div
-                key={y}
-                onClick={() => onOpenWrapped(y)}
-                className={`snap-start shrink-0 w-36 h-48 rounded-3xl p-5 flex flex-col justify-end cursor-pointer shadow-lg hover:-translate-y-2 hover:shadow-xl transition-all bg-gradient-to-br ${
-                  gradientClasses[i % gradientClasses.length]
-                }`}
+        {/* Bento grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-6 items-start">
+          {/* Colonne gauche : Activité */}
+          <div className="flex flex-col gap-6 min-w-0">
+            <div>
+              <button
+                type="button"
+                onClick={() => onOpenWrapped(wrappedYear)}
+                className="group relative w-full min-h-[156px] rounded-2xl overflow-hidden p-6 flex items-end justify-between border border-[var(--card-border)] text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                style={{
+                  backgroundColor: 'var(--panel-bg)',
+                  backgroundImage:
+                    theme === 'dark'
+                      ? 'radial-gradient(120% 120% at 85% 15%, color-mix(in srgb, var(--primary) 22%, transparent) 0%, transparent 55%)'
+                      : 'radial-gradient(120% 120% at 85% 15%, color-mix(in srgb, var(--primary) 12%, transparent) 0%, transparent 55%)',
+                }}
               >
-                <div className="mt-auto pointer-events-none">
-                  <h4 className="text-4xl font-black text-white leading-none drop-shadow-md">
-                    {y}
-                  </h4>
-                  <p className="text-[10px] font-black text-white/80 mt-1 uppercase tracking-widest bg-black/20 w-fit px-2 py-1 rounded border border-white/20">
-                    Wrapped
+                <div>
+                  <div className="text-5xl font-bold tracking-tight tabular-nums leading-none text-[var(--text-main)]">
+                    {wrappedYear}
+                  </div>
+                  <div className="text-xs uppercase tracking-[0.16em] text-[var(--text-muted)] mt-2">
+                    Akasha Wrapped
+                  </div>
+                </div>
+                <div className="w-10 h-10 rounded-full bg-[var(--glass-bg)] border border-[var(--glass-border)] backdrop-blur-md flex items-center justify-center text-[var(--text-main)] transition-transform duration-200 group-hover:translate-x-1">
+                  <ArrowUpRight size={18} strokeWidth={2} />
+                </div>
+              </button>
+
+              {wrappedYears.length > 1 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {wrappedYears.slice(1).map((year) => (
+                    <button
+                      key={year}
+                      type="button"
+                      onClick={() => onOpenWrapped(year)}
+                      className="text-xs font-medium px-2.5 py-1 rounded-lg bg-[var(--glass-bg)] border border-[var(--card-border)] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"
+                    >
+                      {year}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <section className={cardClass}>
+              <h2 className={cardHeaderClass}>
+                <Activity size={15} strokeWidth={2} />
+                <span>{copy.stats}</span>
+              </h2>
+
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                <div className="bg-[var(--glass-bg)] border border-[var(--card-border)] rounded-xl p-4">
+                  <div className="text-2xl font-bold tabular-nums tracking-tight text-[var(--text-main)] leading-none">
+                    {formatInt.format(totalAdded)}
+                  </div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mt-1.5">
+                    {t('profile.cards.added')}
+                  </div>
+                </div>
+
+                <div className="bg-[var(--glass-bg)] border border-[var(--card-border)] rounded-xl p-4">
+                  <div className="text-2xl font-bold tabular-nums tracking-tight text-[var(--text-main)] leading-none">
+                    {formatInt.format(totalCompleted)}
+                  </div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mt-1.5">
+                    {t('profile.cards.finished')}
+                  </div>
+                </div>
+
+                <div className="bg-[var(--glass-bg)] border border-[var(--card-border)] rounded-xl p-4">
+                  <div className="text-2xl font-bold tabular-nums tracking-tight text-[var(--text-main)] leading-none">
+                    {formatWatchTime.format(watchTimeMinutes / 60)}
+                    <span className="text-sm font-medium text-[var(--text-muted)] ml-0.5">
+                      h
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mt-1.5">
+                    {t('profile.cards.watchtime')}
+                  </div>
+                </div>
+
+                <div className="bg-[var(--glass-bg)] border border-[var(--card-border)] rounded-xl p-4">
+                  <div className="text-2xl font-bold tabular-nums tracking-tight text-[var(--text-main)] leading-none">
+                    {formatInt.format(totalInteractions)}
+                  </div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mt-1.5">
+                    {t('profile.cards.episodes')}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 space-y-4">
+                <div>
+                  <div className="flex items-end justify-between gap-3 mb-1.5">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      {t('profile.stats.completion.title')}
+                    </span>
+                    <span className="text-2xl font-bold tabular-nums leading-none text-[var(--text-main)]">
+                      {completionRate}%
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full overflow-hidden bg-[var(--border-color)]/45">
+                    <div
+                      className="h-full rounded-full bg-[var(--primary)] transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                      style={{ width: `${completionRate}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-[var(--text-muted)] mt-1.5">
+                    {formatInt.format(totalCompleted)}{' '}
+                    {t('profile.stats.completion.meta', {
+                      count: totalAdded,
+                    })}
+                  </p>
+                </div>
+
+                <div>
+                  <div className="flex items-end justify-between gap-3 mb-1.5">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      {t('profile.stats.screen_vs_reading.title')}
+                    </span>
+                  </div>
+
+                  <div className="h-2 rounded-full overflow-hidden bg-[var(--border-color)]/45 flex">
+                    {totalInteractions === 0 ? null : (
+                      <>
+                        <div
+                          className="h-full bg-[var(--primary)]"
+                          style={{ width: `${watchRatio}%` }}
+                        />
+                        <div
+                          className="h-full bg-[var(--format-book)]"
+                          style={{ width: `${readRatio}%` }}
+                        />
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 mt-2 text-xs font-medium">
+                    <div className="flex items-center gap-1.5 text-[var(--text-main)]">
+                      <span className="w-2 h-2 rounded-full bg-[var(--primary)] inline-block" />
+                      <span>
+                        {watchRatio}%{' '}
+                        {t('profile.stats.screen_vs_reading.binge_watching')}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[var(--text-muted)]">
+                      <span className="w-2 h-2 rounded-full bg-[var(--format-book)] inline-block" />
+                      <span>
+                        {readRatio}%{' '}
+                        {t('profile.stats.screen_vs_reading.reading')}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          {/* Colonne droite : Paramètres */}
+          <div className="flex flex-col gap-6 min-w-0">
+            <section className={cardClass}>
+              <h2 className={cardHeaderClass}>
+                <Languages size={15} strokeWidth={2} />
+                <span>{copy.preferences}</span>
+              </h2>
+
+              <div className="divide-y divide-[var(--card-border)]">
+                <div className="flex items-center justify-between gap-4 py-3 first:pt-0">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-[var(--text-main)]">
+                      {copy.displayTitle}
+                    </div>
+                    <div className="text-xs text-[var(--text-muted)] mt-0.5">
+                      {copy.displayDesc}
+                    </div>
+                  </div>
+
+                  <div className="p-1 rounded-xl bg-[var(--glass-bg)] border border-[var(--card-border)] flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      aria-pressed={dashboardViewMode === 'grid'}
+                      onClick={() => onChangeDashboardView('grid')}
+                      className={`min-h-[44px] sm:min-h-[36px] px-3.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors active:scale-[0.97] ${
+                        dashboardViewMode === 'grid'
+                          ? 'bg-[var(--primary)] text-[var(--primary-contrast)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                      }`}
+                    >
+                      <LayoutGrid size={14} />
+                      {copy.grid}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={dashboardViewMode === 'list'}
+                      onClick={() => onChangeDashboardView('list')}
+                      className={`min-h-[44px] sm:min-h-[36px] px-3.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors active:scale-[0.97] ${
+                        dashboardViewMode === 'list'
+                          ? 'bg-[var(--primary)] text-[var(--primary-contrast)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                      }`}
+                    >
+                      <List size={14} />
+                      {copy.list}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 py-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-[var(--text-main)]">
+                      {copy.language}
+                    </div>
+                  </div>
+
+                  <div className="p-1 rounded-xl bg-[var(--glass-bg)] border border-[var(--card-border)] flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      aria-pressed={lang === 'fr'}
+                      onClick={() => {
+                        if (lang !== 'fr') toggleLang();
+                      }}
+                      className={`min-h-[44px] sm:min-h-[36px] px-3.5 rounded-lg text-xs font-bold transition-colors active:scale-[0.97] ${
+                        lang === 'fr'
+                          ? 'bg-[var(--primary)] text-[var(--primary-contrast)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                      }`}
+                    >
+                      FR
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={lang === 'en'}
+                      onClick={() => {
+                        if (lang !== 'en') toggleLang();
+                      }}
+                      className={`min-h-[44px] sm:min-h-[36px] px-3.5 rounded-lg text-xs font-bold transition-colors active:scale-[0.97] ${
+                        lang === 'en'
+                          ? 'bg-[var(--primary)] text-[var(--primary-contrast)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                      }`}
+                    >
+                      EN
+                    </button>
+                  </div>
+                </div>
+
+                <div className="py-2 last:pb-0">
+                  <label className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5 mb-1">
+                    <Globe size={14} />
+                    {t('profile.timezone.label')}
+                  </label>
+                  <CustomSelect
+                    value={String(userTz)}
+                    onChange={(val) => void handleTzChange(val)}
+                    options={timezones}
+                    placement="top"
+                    className="!min-h-[48px] !h-12 !px-2 !-mx-2 !bg-transparent !border-transparent !rounded-xl hover:!bg-[var(--glass-bg)] !text-sm !font-medium !text-[var(--text-main)]"
+                  />
+                  <p className="text-[11px] text-[var(--text-muted)] mt-1">
+                    {t('profile.timezone.description')}
                   </p>
                 </div>
               </div>
-            ))}
-          </div>
-        </div>
+            </section>
 
-        <div className="mb-8 bg-purple-500/10 border border-purple-500/30 rounded-2xl p-5 space-y-4">
-          <div className="flex items-center gap-3">
-            <FolderHeart className="text-purple-500" size={24} />
-            <h3 className="font-bold text-[var(--text-main)] text-lg">
-              {t('profile.data.title')}
-            </h3>
-          </div>
-          <p className="text-sm text-[var(--text-muted)]">
-            {t('profile.data.description')}
-          </p>
+            <section className={cardClass}>
+              <h2 className={cardHeaderClass}>
+                <FolderHeart size={15} strokeWidth={2} />
+                <span>{t('profile.data.title')}</span>
+              </h2>
 
-          <div className="flex flex-col sm:flex-row gap-3 pt-2">
-            <Button
-              onClick={handleExport}
-              className="flex-1 bg-purple-600 hover:bg-purple-700 !py-3"
-            >
-              <Download size={18} /> {t('profile.data.export')}
-            </Button>
-
-            <div className="flex-1 relative">
-              <input
-                type="file"
-                accept=".json,.csv,.xml"
-                ref={fileInputRef}
-                onChange={(e) => handleSmartImport(e, importSource)}
-                className="hidden"
-              />
-              <CustomSelect
-                value={importSource}
-                onChange={(val) => {
-                  if (val) {
-                    setImportSource(val);
-                    fileInputRef.current?.click();
-                  }
-                }}
-                options={IMPORT_OPTIONS}
-                className="bg-[var(--panel-bg-alt)] border border-[var(--border-color)] text-[var(--text-main)] w-full !py-3"
-                placement="top"
-              />
-            </div>
-          </div>
-
-          {enrichmentProgress.active && (
-            <div className="mt-4 p-4 bg-[var(--bg-base)] border border-amber-500/30 rounded-xl animate-in fade-in">
-              <div className="flex justify-between items-end mb-2">
-                <span className="text-xs font-bold text-amber-500 flex items-center gap-2">
-                  <Loader2 size={14} className="animate-spin" />{' '}
-                  {t('profile.enrichment.loading')}
-                </span>
-                <span className="text-xs font-bold text-[var(--text-main)]">
-                  {enrichmentProgress.current} /{' '}
-                  {enrichmentProgress.total}
-                </span>
-              </div>
-              <div className="h-2 w-full bg-[var(--panel-bg)] rounded-full overflow-hidden border border-[var(--border-color)]">
-                <div
-                  className="h-full bg-amber-500 rounded-full transition-all duration-300"
-                  style={{
-                    width: `${
-                      enrichmentProgress.total > 0
-                        ? (enrichmentProgress.current /
-                            enrichmentProgress.total) *
-                          100
-                        : 0
-                    }%`,
-                  }}
-                />
-              </div>
-              <p className="text-[10px] text-[var(--text-muted)] mt-2 italic">
-                {t('profile.enrichment.dont_close')}
+              <p className="text-sm text-[var(--text-muted)] mb-4">
+                {t('profile.data.description')}
               </p>
-            </div>
-          )}
-        </div>
 
-        <div className="mb-8 bg-blue-500/10 border border-blue-500/30 rounded-2xl p-5 space-y-4">
-          <div className="flex items-center gap-3">
-            <Smartphone className="text-blue-500" size={24} />
-            <h3 className="font-bold text-[var(--text-main)] text-lg">
-              {t('profile.application.heading')}
-            </h3>
-          </div>
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={handleExport}
+                  className="min-h-[48px] px-4 rounded-xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] flex items-center justify-between w-full text-sm font-medium text-[var(--text-main)] transition-colors active:scale-[0.99]"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Download size={16} strokeWidth={2} />
+                    {t('profile.data.export')}
+                  </span>
+                  <ChevronRight
+                    size={15}
+                    className="text-[var(--text-muted)]"
+                  />
+                </button>
 
-          {!isStandalone ? (
-            <>
-              <p className="text-sm text-[var(--text-muted)]">
+                <div className="relative w-full">
+                  <Upload
+                    size={16}
+                    strokeWidth={2}
+                    className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-main)] pointer-events-none z-10"
+                  />
+                  <input
+                    type="file"
+                    accept=".json,.csv,.xml"
+                    ref={fileInputRef}
+                    onChange={(e) => handleSmartImport(e, importSource)}
+                    className="hidden"
+                  />
+                  <CustomSelect
+                    value={importSource}
+                    onChange={(val) => {
+                      if (val) {
+                        setImportSource(val);
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                    options={IMPORT_OPTIONS}
+                    className="!min-h-[48px] !h-12 !py-0 !pl-10 !pr-4 !rounded-xl !bg-[var(--glass-bg)] hover:!bg-[var(--glass-bg-hover)] !border-[var(--glass-border)] !text-sm !font-medium !text-[var(--text-main)] w-full"
+                    placement="top"
+                  />
+                </div>
+              </div>
+
+              {enrichmentProgress.active && (
+                <div className="mt-4 p-3.5 bg-[var(--glass-bg)] border border-[var(--card-border)] rounded-xl">
+                  <div className="flex justify-between items-center mb-2">
+                    <span className="text-xs font-bold text-[var(--text-main)] flex items-center gap-1.5">
+                      <Loader2
+                        size={13}
+                        className="animate-spin text-[var(--primary)]"
+                      />
+                      {t('profile.enrichment.loading')}
+                    </span>
+                    <span className="text-xs font-mono font-bold text-[var(--text-muted)] tabular-nums">
+                      {enrichmentProgress.current}/
+                      {enrichmentProgress.total}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[var(--border-color)]/45 overflow-hidden">
+                    <div
+                      className="h-full bg-[var(--primary)] rounded-full transition-[width] duration-300"
+                      style={{
+                        width: `${
+                          enrichmentProgress.total > 0
+                            ? (enrichmentProgress.current /
+                                enrichmentProgress.total) *
+                              100
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+            </section>
+
+            <section className={cardClass}>
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  <Smartphone size={15} strokeWidth={2} />
+                  <span>{t('profile.application.heading')}</span>
+                </h2>
+                <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-[var(--glass-bg)] border border-[var(--card-border)] text-[var(--text-muted)]">
+                  {isStandalone ? copy.installed : copy.browser}
+                </span>
+              </div>
+
+              <p className="text-sm text-[var(--text-muted)] mb-3">
                 {t('profile.application.install.description')}
               </p>
-              {deferredPrompt ? (
-                <Button
-                  onClick={() => void handleInstallClick()}
-                  className="w-full !py-3 bg-blue-600 hover:bg-blue-700"
-                >
-                  <Download size={18} />{' '}
-                  {t('profile.application.install.button')}
-                </Button>
-              ) : isIOS ? (
-                <div className="bg-[var(--bg-base)] p-4 rounded-xl border border-[var(--border-color)] text-sm text-[var(--text-main)]">
-                  <p className="font-bold mb-2">
-                    {t('profile.application.ios.title')}
-                  </p>
-                  <ol className="list-decimal pl-5 space-y-2 text-[var(--text-muted)]">
-                    <li>
-                      {t('profile.application.ios.step1.before')}{' '}
-                      <Share size={14} className="inline mx-1" />{' '}
-                      {t('profile.application.ios.step1.after')}
-                    </li>
-                    <li>
-                      {t('profile.application.ios.step2.before')}{' '}
-                      <strong>
-                        {t('profile.application.ios.step2.highlight')}
-                      </strong>{' '}
-                      <Plus
-                        size={14}
-                        className="inline mx-1 border border-current rounded-sm"
-                      />
-                      {t('profile.application.ios.step2.after')}
-                    </li>
-                    <li>{t('profile.application.ios.step3')}</li>
-                  </ol>
-                </div>
-              ) : (
-                <p className="text-xs text-[var(--text-muted)] italic text-center">
-                  {t('profile.application.install.note')}
-                </p>
-              )}
-            </>
-          ) : (
-            <div className="bg-[var(--bg-base)] p-4 rounded-xl border border-[var(--border-color)]">
-              <p className="text-sm text-[var(--text-main)] font-bold mb-2 flex items-center gap-2">
-                <BellRing size={16} className="text-blue-500" />
-                {t('profile.notifications.heading')}
-              </p>
-              <p className="text-xs text-[var(--text-muted)] mb-4">
-                {t('profile.notifications.description')}
-              </p>
 
-              {pushStatus === 'granted' ? (
-                <div className="flex items-center justify-center gap-2 text-sm font-bold text-emerald-500 bg-emerald-500/10 py-3 rounded-xl border border-emerald-500/20">
-                  <Check size={18} /> {t('profile.notifications.enabled')}
-                </div>
-              ) : pushStatus === 'denied' ? (
-                <div className="text-xs text-red-500 text-center bg-red-500/10 p-3 rounded-xl">
-                  {t('profile.notifications.denied')}
-                </div>
-              ) : (
-                <Button
-                  onClick={() => void handleSubscribePush()}
-                  disabled={isPushLoading}
-                  className="w-full !py-3 bg-blue-600 hover:bg-blue-700"
-                >
-                  {isPushLoading ? (
-                    <Loader2 className="animate-spin" size={18} />
-                  ) : (
-                    t('profile.notifications.enable_button')
-                  )}
-                </Button>
-              )}
-
-              {pushError && (
-                <p className="text-xs text-red-500 mt-3 text-center">
-                  {pushError}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="sm:hidden flex items-center justify-between p-4 bg-[var(--bg-base)] rounded-2xl border border-[var(--border-color)] mb-8">
-          <span className="font-bold text-[var(--text-main)]">
-            {t('profile.theme.mobileLabel')}
-          </span>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="p-2.5 bg-[var(--panel-bg)] border border-[var(--border-color)] rounded-xl text-[var(--primary)] shadow-sm"
-          >
-            {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
-          </button>
-        </div>
-
-        <div className="bg-[var(--bg-base)] rounded-2xl p-6 mb-8 border border-[var(--border-color)]">
-          <div className="mb-8">
-            <div className="flex justify-between items-end mb-3">
-              <h3 className="text-sm font-bold text-[var(--text-muted)] uppercase tracking-wider">
-                {t('profile.stats.completion.title')}
-              </h3>
-              <span className="text-3xl font-black text-emerald-500 leading-none">
-                {completionRate}
-              </span>
-            </div>
-            <div className="h-3 w-full bg-[var(--panel-bg)] rounded-full overflow-hidden border border-[var(--border-color)]">
-              <div
-                className="h-full bg-emerald-500 rounded-full transition-all duration-1000"
-                style={{ width: `${completionRate}%` }}
-              />
-            </div>
-            <p className="text-xs text-[var(--text-muted)] mt-2 font-medium">
-              {totalCompleted}{' '}
-              {t('profile.stats.completion.meta', { count: totalAdded })}
-            </p>
-          </div>
-
-          <div>
-            <div className="flex justify-between items-end mb-3">
-              <h3 className="text-sm font-bold text-[var(--text-muted)] uppercase tracking-wider">
-                {t('profile.stats.screen_vs_reading.title')}
-              </h3>
-            </div>
-
-            <div className="flex h-4 w-full bg-[var(--panel-bg)] rounded-full overflow-hidden border border-[var(--border-color)] mb-3">
-              {totalInteractions === 0 ? (
-                <div className="h-full w-full bg-[var(--border-color)]" />
-              ) : (
+              {!isStandalone ? (
                 <>
-                  <div
-                    className="h-full bg-blue-500 transition-all duration-1000"
-                    style={{ width: `${watchRatio}%` }}
-                  />
-                  <div
-                    className="h-full bg-purple-500 transition-all duration-1000"
-                    style={{ width: `${readRatio}%` }}
-                  />
+                  {deferredPrompt ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleInstallClick()}
+                      className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] text-sm font-medium text-[var(--text-main)] flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+                    >
+                      <Download size={16} strokeWidth={2} />
+                      {t('profile.application.install.button')}
+                    </button>
+                  ) : isIOS ? (
+                    <div className="rounded-xl bg-[var(--glass-bg)] border border-[var(--card-border)] p-3.5 text-xs text-[var(--text-muted)]">
+                      <p className="font-bold text-[var(--text-main)] mb-1.5">
+                        {t('profile.application.ios.title')}
+                      </p>
+                      <ol className="list-decimal pl-4 space-y-1.5">
+                        <li>
+                          {t('profile.application.ios.step1.before')}{' '}
+                          <Share size={12} className="inline mx-0.5" />{' '}
+                          {t('profile.application.ios.step1.after')}
+                        </li>
+                        <li>
+                          {t('profile.application.ios.step2.before')}{' '}
+                          <strong className="text-[var(--text-main)]">
+                            {t('profile.application.ios.step2.highlight')}
+                          </strong>{' '}
+                          <Plus size={12} className="inline mx-0.5" />
+                          {t('profile.application.ios.step2.after')}
+                        </li>
+                        <li>{t('profile.application.ios.step3')}</li>
+                      </ol>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-[var(--text-muted)]">
+                      {t('profile.application.install.note')}
+                    </p>
+                  )}
                 </>
+              ) : (
+                <div className="rounded-xl bg-[var(--glass-bg)] border border-[var(--card-border)] p-4">
+                  <p className="text-sm font-medium text-[var(--text-main)] mb-1 flex items-center gap-2">
+                    <BellRing size={15} strokeWidth={2} />
+                    {t('profile.notifications.heading')}
+                  </p>
+                  <p className="text-xs text-[var(--text-muted)] mb-3">
+                    {t('profile.notifications.description')}
+                  </p>
+
+                  {pushStatus === 'granted' ? (
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--success-text)]">
+                      <Check size={15} />
+                      {t('profile.notifications.enabled')}
+                    </div>
+                  ) : pushStatus === 'denied' ? (
+                    <div className="text-xs text-red-400 bg-red-500/10 p-2.5 rounded-lg border border-red-500/25">
+                      {t('profile.notifications.denied')}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleSubscribePush()}
+                      disabled={isPushLoading}
+                      className="w-full min-h-[44px] px-4 rounded-xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] text-sm font-medium text-[var(--text-main)] flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+                    >
+                      {isPushLoading ? (
+                        <Loader2
+                          className="animate-spin"
+                          size={16}
+                        />
+                      ) : (
+                        t('profile.notifications.enable_button')
+                      )}
+                    </button>
+                  )}
+
+                  {pushError && (
+                    <p className="text-xs text-red-400 mt-2">
+                      {pushError}
+                    </p>
+                  )}
+                </div>
               )}
-            </div>
+            </section>
 
-            <div className="flex justify-between text-xs font-bold">
-              <div className="flex items-center gap-1.5 text-blue-500">
-                <Tv size={14} /> {watchRatio}%{' '}
-                {t('profile.stats.screen_vs_reading.binge_watching')}
+            <section className={cardClass}>
+              <h2 className={cardHeaderClass}>
+                <User size={15} strokeWidth={2} />
+                <span>{copy.account}</span>
+              </h2>
+
+              <button
+                type="button"
+                onClick={() => void onLogout()}
+                className="w-full sm:w-auto min-h-[42px] px-4 rounded-xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] text-sm font-medium text-[var(--text-main)] flex items-center gap-2 transition-colors active:scale-[0.97]"
+              >
+                <LogOut size={16} strokeWidth={2} />
+                {t('profile.actions.logout')}
+              </button>
+
+              <div className="border-t border-[var(--card-border)] pt-4 mt-4">
+                <button
+                  type="button"
+                  onClick={() => void onDelete()}
+                  className="w-full min-h-[44px] flex items-center justify-between px-3 py-2.5 -mx-3 rounded-xl text-sm font-medium text-red-500/90 hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                >
+                  <span className="flex items-center gap-2">
+                    <Trash2 size={16} strokeWidth={2} />
+                    {t('profile.actions.delete')}
+                  </span>
+                  <ChevronRight size={15} />
+                </button>
               </div>
-              <div className="flex items-center gap-1.5 text-purple-500">
-                {readRatio}%{' '}
-                {t('profile.stats.screen_vs_reading.reading')}{' '}
-                <BookOpen size={14} />
-              </div>
-            </div>
+            </section>
           </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 sm:gap-4 mb-10">
-          <div className="bg-blue-500/10 border border-blue-500/20 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl flex items-center gap-2 sm:gap-4">
-            <div className="p-2 sm:p-3 bg-blue-500 text-white rounded-lg sm:rounded-xl">
-              <FolderHeart className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-lg sm:text-2xl font-black text-[var(--text-main)] leading-none truncate">
-                {totalAdded}
-              </p>
-              <p className="text-[9px] sm:text-xs font-bold text-blue-500 uppercase tracking-wider mt-1 truncate">
-                {t('profile.cards.added')}
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-emerald-500/10 border border-emerald-500/20 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl flex items-center gap-2 sm:gap-4">
-            <div className="p-2 sm:p-3 bg-emerald-500 text-white rounded-lg sm:rounded-xl">
-              <Check className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-lg sm:text-2xl font-black text-[var(--text-main)] leading-none truncate">
-                {totalCompleted}
-              </p>
-              <p className="text-[9px] sm:text-xs font-bold text-emerald-500 uppercase tracking-wider mt-1 truncate">
-                {t('profile.cards.finished')}
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-rose-500/10 border border-rose-500/20 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl flex items-center gap-2 sm:gap-4">
-            <div className="p-2 sm:p-3 bg-rose-500 text-white rounded-lg sm:rounded-xl">
-              <Clock className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-lg sm:text-2xl font-black text-[var(--text-main)] leading-none truncate">
-                {watchTimeHours}
-                <span className="text-xs sm:text-sm">h</span>
-              </p>
-              <p className="text-[9px] sm:text-xs font-bold text-rose-500 uppercase tracking-wider mt-1 truncate">
-                {t('profile.cards.watchtime')}
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-amber-500/10 border border-amber-500/20 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl flex items-center gap-2 sm:gap-4">
-            <div className="p-2 sm:p-3 bg-amber-500 text-white rounded-lg sm:rounded-xl">
-              <PlayCircle className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-lg sm:text-2xl font-black text-[var(--text-main)] leading-none truncate">
-                {totalEpisodesWatched}
-              </p>
-              <p className="text-[9px] sm:text-xs font-bold text-amber-500 uppercase tracking-wider mt-1 truncate">
-                {t('profile.cards.episodes')}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="mb-6">
-          <label className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2 flex items-center gap-2">
-            <Globe size={14} /> {t('profile.timezone.label')}
-          </label>
-          <CustomSelect
-            value={String(userTz)}
-            onChange={(val) => void handleTzChange(val)}
-            options={timezones}
-            placement="top"
-            className="bg-[var(--bg-base)] border-[var(--border-color)] text-[var(--text-main)]"
-          />
-          <p className="text-[10px] text-[var(--text-muted)] mt-2 italic">
-            {t('profile.timezone.description')}
-          </p>
-        </div>
-
-        <div className="sm:hidden flex items-center justify-between p-4 bg-[var(--bg-base)] rounded-2xl border border-[var(--border-color)] mb-8">
-          <span className="font-bold text-[var(--text-main)] flex items-center gap-2">
-            <Languages size={20} className="text-[var(--primary)]" />{' '}
-            {t('profile.language.mobileTitle')}
-          </span>
-          <button
-            type="button"
-            onClick={toggleLang}
-            className="p-2.5 bg-[var(--panel-bg)] border border-[var(--border-color)] rounded-xl text-[var(--primary)] shadow-sm font-black text-xs"
-          >
-            {lang === 'fr'
-              ? t('profile.language.short.fr')
-              : t('profile.language.short.en')}
-          </button>
-        </div>
-
-        <div className="space-y-3 pt-6 border-t border-[var(--border-color)]">
-          <Button
-            variant="secondary"
-            className="w-full !py-3"
-            onClick={() => void onLogout()}
-          >
-            <LogOut size={18} /> {t('profile.actions.logout')}
-          </Button>
-          <button
-            type="button"
-            onClick={() => void onDelete()}
-            className="w-full py-3 text-xs font-bold text-[var(--text-muted)] hover:text-red-500 transition-colors"
-          >
-            {t('profile.actions.delete')}
-          </button>
         </div>
       </div>
     </div>

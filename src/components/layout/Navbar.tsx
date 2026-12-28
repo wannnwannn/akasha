@@ -4,13 +4,12 @@ import {
   Moon,
   Search,
   Sun,
-  Trophy,
   User,
 } from 'lucide-react';
 import { useLang } from '../../contexts/LangContext';
 import { AkashaLogo } from '../ui/AkashaLogo';
 
-export type MainTab = 'dashboard' | 'search' | 'profile' | 'ranking';
+export type MainTab = 'dashboard' | 'search' | 'profile';
 
 interface NavbarProps {
   currentTab: MainTab;
@@ -18,6 +17,7 @@ interface NavbarProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   onToggleLang: () => void;
+  isScrolled?: boolean;
 }
 
 export const Navbar = ({
@@ -26,81 +26,151 @@ export const Navbar = ({
   theme,
   onToggleTheme,
   onToggleLang,
+  isScrolled = false,
 }: NavbarProps) => {
   const { t } = useLang();
 
-  const tabClass = (tab: MainTab) =>
-    `flex flex-col items-center gap-1 transition-all ${
+  const desktopTabClass = (tab: MainTab) =>
+    `relative flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 active:scale-[0.97] ${
       currentTab === tab
-        ? 'text-[var(--primary)] scale-110'
-        : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+        ? 'bg-[var(--surface-2)] text-[var(--text-main)] border border-[var(--border-color)]'
+        : 'text-[var(--text-muted)] hover:text-[var(--text-main)] border border-transparent hover:bg-[var(--surface-2)]'
     }`;
 
-  const strokeFor = (tab: MainTab) => (currentTab === tab ? 3 : 2);
+  return (
+    <header
+      className={`hidden md:flex fixed top-0 inset-x-0 h-[var(--navbar-height)] z-40 transition-[background-color,backdrop-filter] duration-200 ${
+        isScrolled ? 'backdrop-blur-md' : ''
+      }`}
+      style={{
+        backgroundColor: isScrolled
+          ? 'color-mix(in srgb, var(--bg-base) 96%, transparent)'
+          : 'transparent',
+      }}
+    >
+      <div className="akasha-container flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => onChangeTab('dashboard')}
+          className="flex items-center gap-2.5 active:scale-[0.98] transition-transform"
+        >
+          <AkashaLogo size={20} className="text-[var(--primary)]" />
+          <span className="font-black tracking-[0.2em] text-xs text-[var(--text-main)]">
+            AKASHA
+          </span>
+        </button>
+
+        <nav className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onChangeTab('dashboard')}
+            className={desktopTabClass('dashboard')}
+          >
+            <Library
+              size={14}
+              strokeWidth={currentTab === 'dashboard' ? 2.5 : 1.8}
+            />
+            <span>{t('nav_library')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeTab('search')}
+            className={desktopTabClass('search')}
+          >
+            <Search
+              size={14}
+              strokeWidth={currentTab === 'search' ? 2.5 : 1.8}
+            />
+            <span>{t('nav_explore')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeTab('profile')}
+            className={desktopTabClass('profile')}
+          >
+            <User
+              size={14}
+              strokeWidth={currentTab === 'profile' ? 2.5 : 1.8}
+            />
+            <span>{t('nav_profile')}</span>
+          </button>
+        </nav>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onToggleLang}
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--surface-2)] transition-colors active:scale-[0.94]"
+            title={t('changer-la-langue')}
+          >
+            <Languages size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--surface-2)] transition-colors active:scale-[0.94]"
+            title={t('changer-le-theme')}
+          >
+            {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+};
+
+interface MobileBottomNavProps {
+  currentTab: MainTab;
+  onChangeTab: (tab: MainTab) => void;
+}
+
+export const MobileBottomNav = ({
+  currentTab,
+  onChangeTab,
+}: MobileBottomNavProps) => {
+  const { t } = useLang();
+
+  const mobileTabClass = (tab: MainTab) =>
+    `relative w-11 h-11 rounded-full flex items-center justify-center transition-all duration-200 active:scale-[0.94] ${
+      currentTab === tab
+        ? 'text-[var(--primary-contrast)] bg-[var(--primary)]'
+        : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--surface-3)]'
+    }`;
 
   return (
-    <nav className="fixed bottom-4 inset-x-6 mx-auto sm:mx-0 max-w-[250px] sm:max-w-none sm:top-6 sm:bottom-auto sm:left-1/2 sm:-translate-x-1/2 z-50 sm:w-auto px-6 py-3 sm:py-3 bg-[var(--panel-bg)]/95 backdrop-blur-xl border sm:border border-[var(--border-color)] rounded-3xl sm:rounded-full flex justify-between sm:justify-center items-center sm:gap-12 shadow-2xl">
-      <button
-        type="button"
-        onClick={onToggleLang}
-        className="hidden sm:flex flex-col items-center gap-1 text-[var(--text-muted)] hover:text-[var(--primary)] transition-all mr-2"
-        title={t('changer-la-langue')}
-      >
-        <Languages size={22} />
-      </button>
-
-      <div className="hidden sm:flex items-center gap-2 pr-4 border-r border-[var(--border-color)]">
-        <AkashaLogo size={24} className="text-[var(--primary)]" />
-        <span className="font-black tracking-widest text-[var(--text-main)] mt-0.5">
-          AKASHA
-        </span>
-      </div>
-
+    <nav className="akasha-navbar-pill px-3 py-2 border border-[var(--border-color)] rounded-full flex items-center gap-2 shadow-[0_8px_24px_var(--shadow-color)]">
       <button
         type="button"
         onClick={() => onChangeTab('dashboard')}
-        className={tabClass('dashboard')}
-        title={t('nav_library')}
+        className={mobileTabClass('dashboard')}
+        aria-label={t('nav_library')}
       >
-        <Library size={24} strokeWidth={strokeFor('dashboard')} />
+        <Library
+          size={19}
+          strokeWidth={currentTab === 'dashboard' ? 2.5 : 1.8}
+        />
       </button>
-
       <button
         type="button"
         onClick={() => onChangeTab('search')}
-        className={tabClass('search')}
-        title={t('nav_explore')}
+        className={mobileTabClass('search')}
+        aria-label={t('nav_explore')}
       >
-        <Search size={24} strokeWidth={strokeFor('search')} />
+        <Search
+          size={19}
+          strokeWidth={currentTab === 'search' ? 2.5 : 1.8}
+        />
       </button>
-
-      <button
-        type="button"
-        onClick={() => onChangeTab('ranking')}
-        className={tabClass('ranking')}
-        title={t('nav_ranking')}
-      >
-        <Trophy size={24} strokeWidth={strokeFor('ranking')} />
-      </button>
-
       <button
         type="button"
         onClick={() => onChangeTab('profile')}
-        className={tabClass('profile')}
-        title={t('nav_profile')}
+        className={mobileTabClass('profile')}
+        aria-label={t('nav_profile')}
       >
-        <User size={24} strokeWidth={strokeFor('profile')} />
-      </button>
-
-      <div className="hidden sm:block w-px h-6 bg-[var(--border-color)] mx-2" />
-
-      <button
-        type="button"
-        onClick={onToggleTheme}
-        className="hidden sm:flex flex-col items-center gap-1 text-[var(--text-muted)] hover:text-[var(--primary)] transition-all"
-        title={t('changer-le-theme')}
-      >
-        {theme === 'dark' ? <Sun size={22} /> : <Moon size={22} />}
+        <User
+          size={19}
+          strokeWidth={currentTab === 'profile' ? 2.5 : 1.8}
+        />
       </button>
     </nav>
   );

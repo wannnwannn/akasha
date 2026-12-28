@@ -14,10 +14,10 @@ export const FadeInImage = ({ src, alt = '', className = '' }: FadeInImageProps)
   if (hasError) {
     return (
       <div
-        className={`${className} flex items-center justify-center bg-[var(--bg-base)]`}
+        className={`${className} flex items-center justify-center bg-[var(--surface-3)]`}
         aria-label={alt}
       >
-        <BookOpen className="text-[var(--text-muted)]" size={32} />
+        <BookOpen className="text-[var(--text-faint)]" size={24} />
       </div>
     );
   }
@@ -28,8 +28,8 @@ export const FadeInImage = ({ src, alt = '', className = '' }: FadeInImageProps)
       alt={alt}
       onLoad={() => setIsLoaded(true)}
       onError={() => setHasError(true)}
-      className={`${className} transition-all duration-500 ease-in-out ${
-        isLoaded ? 'opacity-100' : 'opacity-0'
+      className={`${className} transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        isLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.03]'
       }`}
     />
   );

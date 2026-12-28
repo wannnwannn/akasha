@@ -1,4 +1,3 @@
-/* Tailwind v4 n'utilise plus les directives @tailwind, mais un import direct */
 @import "tailwindcss";
 @import "./styles/variables.css";
 @import "./styles/animations.css";

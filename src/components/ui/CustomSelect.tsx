@@ -52,44 +52,48 @@ export const CustomSelect = ({
 
   return (
     <div className="relative w-full" ref={selectRef}>
-      <div
+      <button
+        type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`flex items-center justify-between w-full rounded-xl px-4 py-3.5 cursor-pointer font-bold text-sm transition-all select-none border border-[var(--border-color)] bg-[var(--panel-bg-alt)] ${className}`}
+        className={`flex items-center justify-between w-full rounded-lg px-3 py-2.5 cursor-pointer font-bold text-sm tracking-tight transition-all duration-200 select-none border border-[var(--border-color)] bg-[var(--surface-2)] hover:border-[var(--border-strong)] ${className}`}
       >
         <span className="truncate pr-2 text-[var(--text-main)]">{displayLabel}</span>
         <ChevronRight
-          size={16}
+          size={15}
+          strokeWidth={2.5}
           className={`text-[var(--text-muted)] transition-transform duration-200 shrink-0 ${
             isOpen ? 'rotate-90' : 'rotate-0'
           }`}
         />
-      </div>
+      </button>
 
       {isOpen && (
         <div
           className={`absolute z-50 left-0 right-0 ${
-            placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'
-          } bg-[var(--panel-bg)] border border-[var(--border-color)] rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200`}
+            placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-1.5'
+          } bg-[var(--surface-1)] border border-[var(--border-strong)] rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150`}
         >
           <div className="max-h-60 overflow-y-auto custom-scrollbar py-1">
             {options.map((opt) => {
               if (opt.disabled) return null;
               const isSelected = String(value) === String(opt.value);
               return (
-                <div
+                <button
                   key={opt.value}
+                  type="button"
                   onClick={() => {
                     onChange(opt.value);
                     setIsOpen(false);
                   }}
-                  className={`px-4 py-3 text-sm font-bold cursor-pointer transition-colors mx-1 rounded-lg ${
+                  className={`w-full text-left px-3.5 py-2.5 text-sm font-bold cursor-pointer transition-colors mx-1 rounded-lg ${
                     isSelected
-                      ? 'text-[var(--primary)] bg-[var(--primary)]/10'
-                      : 'text-[var(--text-muted)] hover:bg-[var(--border-color)] hover:text-[var(--text-main)]'
+                      ? 'text-white bg-[var(--list-accent)]'
+                      : 'text-[var(--text-muted)] hover:bg-[var(--surface-3)] hover:text-[var(--text-main)]'
                   }`}
+                  style={{ width: 'calc(100% - 8px)' }}
                 >
                   {getOptionLabel(opt, t)}
-                </div>
+                </button>
               );
             })}
           </div>

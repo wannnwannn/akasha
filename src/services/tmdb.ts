@@ -1,7 +1,19 @@
 import { TMDB_API_KEY } from '../config/env';
 import type { MediaItem } from '../types/media';
 
-export const fetchTMDB = async (query: string, lang: 'fr' | 'en'): Promise<MediaItem[]> => {
+const inferTmdbStatus = (item: any): string => {
+  if (item.status) return String(item.status);
+  const rawDate = item.release_date || item.first_air_date;
+  if (!rawDate) return '';
+  const d = new Date(rawDate);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.getTime() > Date.now() ? 'Planned' : 'Released';
+};
+
+export const fetchTMDB = async (
+  query: string,
+  lang: 'fr' | 'en'
+): Promise<MediaItem[]> => {
   if (!TMDB_API_KEY || TMDB_API_KEY === 'VOTRE_TMDB_API_KEY_ICI') return [];
   if (!query.trim()) return [];
 
@@ -32,11 +44,14 @@ export const fetchTMDB = async (query: string, lang: 'fr' | 'en'): Promise<Media
         totalEpisodes: item.media_type === 'movie' ? 1 : null,
         isAiring: false,
         isAdult: item.adult === true,
+        prod_status: inferTmdbStatus(item),
       } satisfies MediaItem;
     });
 };
 
-export const fetchTrendingTMDB = async (lang: 'fr' | 'en'): Promise<MediaItem[]> => {
+export const fetchTrendingTMDB = async (
+  lang: 'fr' | 'en'
+): Promise<MediaItem[]> => {
   if (!TMDB_API_KEY || TMDB_API_KEY === 'VOTRE_TMDB_API_KEY_ICI') return [];
 
   const apiLang = lang === 'fr' ? 'fr-FR' : 'en-US';
@@ -64,6 +79,7 @@ export const fetchTrendingTMDB = async (lang: 'fr' | 'en'): Promise<MediaItem[]>
         totalEpisodes: item.media_type === 'movie' ? 1 : null,
         isAiring: false,
         isAdult: item.adult === true,
+        prod_status: inferTmdbStatus(item),
       } satisfies MediaItem;
     });
 };

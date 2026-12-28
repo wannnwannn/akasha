@@ -6,12 +6,212 @@
   margin-inline: 4px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--border-color);
-  border-radius: 4px;
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Conteneur commun unique (navbar, recherche, carrousels, grilles) */
+.akasha-container {
+  width: 100%;
+  max-width: 1440px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (min-width: 640px) {
+  .akasha-container {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .akasha-container {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+.akasha-rail {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.akasha-rail::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.akasha-rail > * {
+  scroll-snap-align: start;
+  flex: 0 0 auto;
+}
+
+.akasha-rail-wrap {
+  --rail-card-w: 156px;
+}
+
+@media (min-width: 640px) {
+  .akasha-rail-wrap {
+    --rail-card-w: 195px;
+  }
+}
+
+@media (min-width: 768px) {
+  .akasha-rail-wrap {
+    --rail-card-w: 210px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .akasha-rail-wrap {
+    --rail-card-w: 220px;
+  }
+}
+
+.akasha-rail-card {
+  width: var(--rail-card-w);
+  flex: 0 0 auto;
+}
+
+.akasha-results-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  background-color: transparent;
+}
+
+@media (min-width: 640px) {
+  .akasha-results-grid {
+    grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+    gap: 20px;
+  }
+}
+
+/* Masque alpha animé pour la barre d'onglets scrollable (remplace les overlays noirs) */
+.akasha-tabs-rail-wrap {
+  position: relative;
+  --tabs-fade-left: 0px;
+  --tabs-fade-right: 0px;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--tabs-fade-left),
+    #000 calc(100% - var(--tabs-fade-right)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--tabs-fade-left),
+    #000 calc(100% - var(--tabs-fade-right)),
+    transparent 100%
+  );
+  transition: --tabs-fade-left 260ms ease-out, --tabs-fade-right 260ms ease-out;
+}
+
+.akasha-tabs-rail-wrap[data-fade-left='true'] {
+  --tabs-fade-left: 32px;
+}
+
+.akasha-tabs-rail-wrap[data-fade-right='true'] {
+  --tabs-fade-right: 40px;
+}
+
+.akasha-edge-fade {
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--edge-fade-width, 44px);
+  z-index: 10;
+  transition: opacity var(--edge-fade-duration, 280ms) ease-out;
+  will-change: opacity;
+}
+
+.akasha-edge-fade-left {
+  left: 0;
+  background: linear-gradient(to right, var(--bg-base) 0%, transparent 100%);
+}
+
+.akasha-edge-fade-right {
+  right: 0;
+  background: linear-gradient(to left, var(--bg-base) 0%, transparent 100%);
+}
+
+.akasha-rail-arrow-left {
+  left: var(--rail-arrow-inset, 12px);
+}
+
+.akasha-rail-arrow-right {
+  right: var(--rail-arrow-inset, 12px);
+}
+
+/* Titre de carte 1 ligne avec fondu alpha sur les ~28 derniers px */
+.card-title-fade {
+  white-space: nowrap;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, #000 78%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 78%, transparent 100%);
+}
+
+/* Badge « En production » en onglet collé en bas du poster */
+.status-tab {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 10px 10px 0 0;
+  padding: 4px 14px;
+  background-color: var(--primary);
+  color: var(--primary-contrast);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  z-index: 2;
+}
+
+.akasha-navbar-pill {
+  background-color: var(--panel-bg);
+  background-color: color-mix(in srgb, var(--panel-bg) 94%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.akasha-glass-control {
+  background-color: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.akasha-glass-control:hover {
+  background-color: var(--glass-bg-hover);
 }
 
 .mobile-blur-fix {
-  background-color: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background-color: var(--bg-base);
+  background-color: color-mix(in srgb, var(--bg-base) 68%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

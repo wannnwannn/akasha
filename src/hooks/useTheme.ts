@@ -10,6 +10,8 @@ export function useTheme() {
   });
 
   useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', theme === 'dark');
     try {
       window.localStorage.setItem('akasha_theme', theme);
     } catch {

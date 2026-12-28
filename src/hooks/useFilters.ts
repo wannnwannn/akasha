@@ -1,31 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  LibraryFilterTab,
-  LibraryItem,
-} from '../types/media';
+import type { LibraryFilterTab, LibraryItem } from '../types/media';
+import type { DashboardMode } from '../utils/listPalette';
 import { getSavedFilter } from '../utils/getSavedFilter';
 
-export const FILTER_TABS: LibraryFilterTab[] = [
+export const FILTER_TABS: DashboardMode[] = [
+  'reminders',
   'favorites',
+  'ranking',
   'watching',
   'planning',
   'completed',
   'on_hold',
-  'reminders',
 ];
 
-const VALID_FILTERS: LibraryFilterTab[] = FILTER_TABS;
+const VALID_FILTERS: string[] = FILTER_TABS;
 
-function resolveInitialFilter(): LibraryFilterTab {
+function resolveInitialFilter(): DashboardMode {
   const saved = getSavedFilter('akasha_activeFilter', 'watching');
-  return (VALID_FILTERS as string[]).includes(saved)
-    ? (saved as LibraryFilterTab)
-    : 'watching';
+  return VALID_FILTERS.includes(saved) ? (saved as DashboardMode) : 'watching';
+}
+
+export type DashboardViewMode = 'grid' | 'list';
+
+function resolveInitialView(): DashboardViewMode {
+  const saved = getSavedFilter('akasha_dashboard_view', 'grid');
+  return saved === 'list' ? 'list' : 'grid';
 }
 
 export function useFilters(userLibrary: LibraryItem[]) {
   const [activeFilter, setActiveFilter] =
-    useState<LibraryFilterTab>(resolveInitialFilter);
+    useState<DashboardMode>(resolveInitialFilter);
   const [filterDirection, setFilterDirection] = useState<'left' | 'right'>(
     'right'
   );
@@ -34,6 +38,17 @@ export function useFilters(userLibrary: LibraryItem[]) {
   );
   const [tagFilter, setTagFilter] = useState<string>('all');
   const [rankingTagFilter, setRankingTagFilter] = useState<string>('all');
+  const [dashboardViewMode, setDashboardViewModeState] =
+    useState<DashboardViewMode>(resolveInitialView);
+
+  const setDashboardViewMode = useCallback((mode: DashboardViewMode) => {
+    setDashboardViewModeState(mode);
+    try {
+      window.localStorage.setItem('akasha_dashboard_view', mode);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const tabsRef = useRef<(HTMLButtonElement | null)[]>([]);
   const [indicatorStyle, setIndicatorStyle] = useState({
@@ -51,7 +66,7 @@ export function useFilters(userLibrary: LibraryItem[]) {
   }, [userLibrary]);
 
   const changeFilter = useCallback(
-    (newFilter: LibraryFilterTab) => {
+    (newFilter: DashboardMode) => {
       if (newFilter === activeFilter) return;
       const currIdx = FILTER_TABS.indexOf(activeFilter);
       const newIdx = FILTER_TABS.indexOf(newFilter);
@@ -88,40 +103,33 @@ export function useFilters(userLibrary: LibraryItem[]) {
     else if (activeFilter === 'completed') color = '#10b981';
     else if (activeFilter === 'on_hold' || activeFilter === 'reminders') {
       color = '#f59e0b';
+    } else if (activeFilter === 'ranking') {
+      color = '#d4a017';
     }
 
-    setIndicatorStyle({
-      left: activeTabElement.offsetLeft,
-      width: activeTabElement.offsetWidth,
-      color,
-    });
-  }, [activeFilter, userLibrary]);
-
-  useEffect(() => {
-    const handleResize = () => {
-      const activeIdx = FILTER_TABS.indexOf(activeFilter);
-      const activeTabElement = tabsRef.current[activeIdx];
-      if (!activeTabElement) return;
-      setIndicatorStyle((prev) => ({
-        ...prev,
-        left: activeTabElement.offsetLeft,
-        width: activeTabElement.offsetWidth,
-      }));
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    const left = activeTabElement.offsetLeft;
+    const width = activeTabElement.offsetWidth;
+    setIndicatorStyle((prev) =>
+      prev.left === left && prev.width === width && prev.color === color
+        ? prev
+        : { left, width, color }
+    );
   }, [activeFilter]);
 
   const filteredLibrary = useMemo(() => {
     return userLibrary.filter((item) => {
-      if (activeFilter === 'reminders') {
-        return item.reminder_day !== null && item.reminder_time !== null;
-      }
       const formatMatch =
         formatFilter === 'all' || item.type === formatFilter;
       const tagMatch =
         tagFilter === 'all' ||
         (item.tags ? item.tags.includes(tagFilter) : false);
+
+      if (activeFilter === 'ranking') {
+        return typeof item.rating === 'number' && formatMatch && tagMatch;
+      }
+      if (activeFilter === 'reminders') {
+        return item.reminder_day !== null && item.reminder_time !== null;
+      }
       if (activeFilter === 'favorites') {
         return item.is_favorite === true && formatMatch && tagMatch;
       }
@@ -143,5 +151,9 @@ export function useFilters(userLibrary: LibraryItem[]) {
     tabsRef,
     indicatorStyle,
     filteredLibrary,
+    dashboardViewMode,
+    setDashboardViewMode,
   };
 }
+
+export type { LibraryFilterTab };

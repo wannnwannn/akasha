@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Loader2, PenTool } from 'lucide-react';
+import { Loader2, Video } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { YOUTUBE_API_KEY } from '../../config/env';
 import type { LibraryItem } from '../../types/media';
@@ -30,12 +30,16 @@ const parseYtDuration = (duration: string): number => {
   return hours * 60 + minutes;
 };
 
+const FIELD_INPUT_CLASS = 'h-11 min-h-[44px] !rounded-xl';
+const FIELD_SELECT_CLASS =
+  '!h-11 !min-h-[44px] !rounded-xl !py-0 !border-[var(--border-color)] focus:border-[var(--primary)]';
+
 export const ManualAddForm = ({
   user,
   fetchLibrary,
   userLibrary = [],
 }: ManualAddFormProps) => {
-  const { t } = useLang();
+  const { t, lang } = useLang();
 
   const [title, setTitle] = useState('');
   const [type, setType] = useState('movie');
@@ -63,7 +67,6 @@ export const ManualAddForm = ({
 
   useEffect(() => {
     if (!debouncedYoutubeUrl) return;
-
     const match = debouncedYoutubeUrl.match(YOUTUBE_URL_REGEX);
     if (!match || !match[1]) return;
 
@@ -154,37 +157,34 @@ export const ManualAddForm = ({
     window.setTimeout(() => setSuccess(''), 3000);
   };
 
+  const heading = t('vous-ne-trouvez-pas-votre-bonheur');
+
   return (
-    <div className="bg-[var(--panel-bg)] border border-[var(--border-color)] rounded-3xl p-6 sm:p-8 shadow-xl mt-8 mx-auto w-full max-w-2xl text-left">
-      <h2 className="text-xl font-black text-[var(--text-main)] mb-2 flex items-center gap-2">
-        <PenTool className="text-[var(--primary)]" />{' '}
-        {t('vous-ne-trouvez-pas-votre-bonheur')}
+    <div className="w-full max-w-xl mx-auto mt-8 text-left bg-transparent">
+      <h2 className="text-base font-extrabold text-[var(--text-main)] mb-4 tracking-tight">
+        {heading}
       </h2>
-      <p className="text-sm text-[var(--text-muted)] mb-6">
-        {t(
-          'ajoutez-manuellement-loeuvre-a-votre-bibliotheque-si-elle-nexiste-pas-dans-nos-bases-de-donnees'
-        )}
-      </p>
 
       {error && (
-        <div className="mb-4 p-3 bg-red-500/10 text-red-500 text-sm font-bold rounded-xl border border-red-500/30">
+        <div className="mb-4 p-3 bg-[var(--surface-2)] text-[var(--danger)] text-xs font-bold rounded-xl border border-[var(--border-color)]">
           {error}
         </div>
       )}
       {success && (
-        <div className="mb-4 p-3 bg-emerald-500/10 text-emerald-500 text-sm font-bold rounded-xl border border-emerald-500/30 text-center">
+        <div className="mb-4 p-3 bg-[var(--success-bg)] text-[var(--success-text)] text-xs font-bold rounded-xl border border-[var(--success-border)] text-center">
           {success}
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="p-4 border border-[var(--border-color)] bg-[var(--panel-bg-alt)] rounded-xl relative">
+        <div className="p-4 border border-[var(--border-color)] rounded-xl bg-transparent relative">
           {isFetchingYT && (
             <div className="absolute top-4 right-4">
-              <Loader2 className="animate-spin text-red-500" size={16} />
+              <Loader2 className="animate-spin text-[var(--primary)]" size={15} />
             </div>
           )}
-          <label className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1 block">
+          <label className="text-[11px] font-bold text-[var(--text-main)] uppercase tracking-wider mb-2 flex items-center gap-1.5">
+            <Video size={13} className="text-[var(--primary)]" />
             {t('import-rapide-youtube')}
           </label>
           <Input
@@ -192,17 +192,17 @@ export const ManualAddForm = ({
             placeholder={t('coller-une-url-youtube')}
             value={youtubeUrl}
             onChange={(e) => setYoutubeUrl(e.target.value)}
+            className={FIELD_INPUT_CLASS}
           />
-          <p className="text-[10px] text-[var(--text-muted)] mt-1">
-            {t(
-              'genere-automatiquement-la-miniature-le-titre-et-la-duree'
-            )}
+          <p className="text-[11px] text-[var(--text-muted)] mt-2">
+            {t('genere-automatiquement-la-miniature-le-titre-et-la-duree')}
           </p>
         </div>
 
         <div>
-          <label className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1 block">
-            {t('titre-de-loeuvre')}
+          <label className="text-[11px] font-bold text-[var(--text-main)] mb-1.5 block">
+            {t('titre-de-loeuvre')}{' '}
+            <span className="text-[var(--primary)]">*</span>
           </label>
           <Input
             required
@@ -210,38 +210,39 @@ export const ManualAddForm = ({
             placeholder={t('ex-le-seigneur-des-anneaux')}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            className={FIELD_INPUT_CLASS}
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1 block">
-              {t('type')}
+            <label className="text-[11px] font-bold text-[var(--text-main)] mb-1.5 block">
+              {t('type')} <span className="text-[var(--primary)]">*</span>
             </label>
             <CustomSelect
               value={type}
               onChange={setType}
               options={FORMAT_OPTIONS.filter((o) => o.value !== 'all')}
-              className="bg-[var(--bg-base)]"
+              className={FIELD_SELECT_CLASS}
             />
           </div>
           <div>
-            <label className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1 block">
-              {t('statut')}
+            <label className="text-[11px] font-bold text-[var(--text-main)] mb-1.5 block">
+              {t('statut')} <span className="text-[var(--primary)]">*</span>
             </label>
             <CustomSelect
               value={status}
               onChange={setStatus}
               options={STATUS_OPTIONS.filter((o) => o.value !== '')}
-              className="bg-[var(--bg-base)]"
+              className={FIELD_SELECT_CLASS}
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1 block">
-              {t('total-episodes-pages')}
+            <label className="text-[11px] font-bold text-[var(--text-main)] mb-1.5 block">
+              {t('total_episodes_label')}
             </label>
             <Input
               type="number"
@@ -249,10 +250,11 @@ export const ManualAddForm = ({
               placeholder={t('optionnel')}
               value={totalEpisodes}
               onChange={(e) => setTotalEpisodes(e.target.value)}
+              className={FIELD_INPUT_CLASS}
             />
           </div>
           <div>
-            <label className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1 block">
+            <label className="text-[11px] font-bold text-[var(--text-main)] mb-1.5 block">
               {t('duree-minutes')}
             </label>
             <Input
@@ -261,12 +263,13 @@ export const ManualAddForm = ({
               placeholder={t('optionnel')}
               value={runtime}
               onChange={(e) => setRuntime(e.target.value)}
+              className={FIELD_INPUT_CLASS}
             />
           </div>
         </div>
 
         <div>
-          <label className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1 block">
+          <label className="text-[11px] font-bold text-[var(--text-main)] mb-1.5 block">
             {t('tags-listes-personnalisees')}
           </label>
           <TagEditor
@@ -277,25 +280,26 @@ export const ManualAddForm = ({
         </div>
 
         <div>
-          <label className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1 block">
-            {t('lien-de-limage-cover-url')}
+          <label className="text-[11px] font-bold text-[var(--text-main)] mb-1.5 block">
+            {t('cover_link_label')}
           </label>
           <Input
             type="url"
-            placeholder="https://..."
+            placeholder="https://"
             value={coverUrl}
             onChange={(e) => setCoverUrl(e.target.value)}
+            className={FIELD_INPUT_CLASS}
           />
         </div>
 
-        <div className="pt-4">
+        <div className="pt-1">
           <Button
             type="submit"
-            className="w-full !py-3.5"
+            className="w-full h-11 min-h-[44px] !rounded-xl"
             disabled={isSubmitting}
           >
             {isSubmitting ? (
-              <Loader2 className="animate-spin" />
+              <Loader2 className="animate-spin" size={15} />
             ) : (
               t('ajouter-manuellement')
             )}

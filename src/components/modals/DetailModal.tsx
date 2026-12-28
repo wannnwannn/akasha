@@ -1,30 +1,33 @@
 import {
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
+import type { ReactNode } from 'react';
 import {
   Bell,
   BellOff,
   BellRing,
+  Book,
   BookOpen,
   Calendar as CalendarIcon,
   Check,
   Clock,
-  Edit2,
   ExternalLink,
+  Film,
   Heart,
-  Link as LinkIcon,
+  Link2,
   Loader2,
   Minus,
+  Pencil,
   PlayCircle,
   Plus,
-  Share,
+  Share2,
   Trash2,
   Trophy,
+  Tv,
   X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -34,10 +37,9 @@ import type {
   DetailItem,
   LibraryItem,
   LibraryStatus,
-  MediaItem,
 } from '../../types/media';
 import type { UserData } from '../../types/user';
-import { LangContext } from '../../contexts/LangContext';
+import { useLang } from '../../contexts/LangContext';
 import {
   FORMAT_OPTIONS,
   FREQUENCY_OPTIONS,
@@ -45,17 +47,9 @@ import {
 } from '../../constants/options';
 import { WEEK_DAYS } from '../../constants/weekDays';
 import { getNormalizedTotal } from '../../utils/progress';
-import {
-  getStatusColorClasses,
-  mapStatusToLabel,
-} from '../../utils/statusLabel';
 import { revalidateMediaDetails } from '../../services/revalidate';
 import { CustomSelect } from '../ui/CustomSelect';
-import { TypeBadge } from '../ui/TypeBadge';
-import { InlineEpisodeEdit } from '../ui/InlineEpisodeEdit';
-import { InlineRuntimeEdit } from '../ui/InlineRuntimeEdit';
 import { TagEditor } from '../ui/TagEditor';
-import { Button } from '../ui/Button';
 
 interface DetailModalProps {
   item: DetailItem;
@@ -79,6 +73,49 @@ interface ReminderInitState {
   freq: string;
   exactDate: string;
 }
+
+type ProdBadgeKind =
+  | 'finished'
+  | 'releasing'
+  | 'upcoming'
+  | 'hiatus'
+  | 'cancelled';
+
+interface ProdBadgeInfo {
+  kind: ProdBadgeKind;
+  labelKey: string;
+  bgVar: string;
+  textVar: string;
+}
+
+const normalizeAndValidateUrl = (
+  raw: string
+): { valid: boolean; value: string } => {
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: false, value: '' };
+  const hasProtocol = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed);
+  if (hasProtocol && !/^https?:\/\//i.test(trimmed)) {
+    return { valid: false, value: '' };
+  }
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      return { valid: false, value: '' };
+    }
+    if (
+      !url.hostname ||
+      (url.hostname !== 'localhost' && !url.hostname.includes('.'))
+    ) {
+      return { valid: false, value: '' };
+    }
+    return { valid: true, value: url.toString() };
+  } catch {
+    return { valid: false, value: '' };
+  }
+};
 
 const getInitialReminderState = (
   trackedItem: LibraryItem | undefined
@@ -116,18 +153,95 @@ const getInitialReminderState = (
   }
 };
 
-const getMediaId = (data: DetailItem): string => {
-  if ('media_id' in data) return String(data.media_id);
-  return String(data.id);
-};
+const getMediaId = (data: DetailItem): string =>
+  'media_id' in data ? String(data.media_id) : String(data.id);
 
-const getCover = (data: DetailItem): string | null => {
-  if ('cover' in data) return data.cover;
-  return data.cover_url;
-};
+const getCover = (data: DetailItem): string | null =>
+  'cover' in data ? data.cover : data.cover_url;
 
 const getSource = (data: DetailItem): string => String(data.source || '');
 const getType = (data: DetailItem): string => String(data.type || 'movie');
+
+const PROD_BADGE_FINISHED: ProdBadgeInfo = {
+  kind: 'finished',
+  labelKey: 'prod_finished',
+  bgVar: 'var(--badge-finished-bg)',
+  textVar: 'var(--badge-finished-text)',
+};
+
+const PROD_BADGE_RELEASED: ProdBadgeInfo = {
+  kind: 'finished',
+  labelKey: 'prod_released',
+  bgVar: 'var(--badge-finished-bg)',
+  textVar: 'var(--badge-finished-text)',
+};
+
+const PROD_BADGE_RELEASING: ProdBadgeInfo = {
+  kind: 'releasing',
+  labelKey: 'prod_releasing',
+  bgVar: 'var(--badge-releasing-bg)',
+  textVar: 'var(--badge-releasing-text)',
+};
+
+const PROD_BADGE_PRODUCTION: ProdBadgeInfo = {
+  kind: 'upcoming',
+  labelKey: 'prod_production',
+  bgVar: 'var(--badge-upcoming-bg)',
+  textVar: 'var(--badge-upcoming-text)',
+};
+
+const PROD_BADGE_UPCOMING: ProdBadgeInfo = {
+  kind: 'upcoming',
+  labelKey: 'prod_upcoming',
+  bgVar: 'var(--badge-upcoming-bg)',
+  textVar: 'var(--badge-upcoming-text)',
+};
+
+const PROD_BADGE_HIATUS: ProdBadgeInfo = {
+  kind: 'hiatus',
+  labelKey: 'prod_hiatus',
+  bgVar: 'var(--badge-hiatus-bg)',
+  textVar: 'var(--badge-hiatus-text)',
+};
+
+const PROD_BADGE_CANCELLED: ProdBadgeInfo = {
+  kind: 'cancelled',
+  labelKey: 'prod_cancelled',
+  bgVar: 'var(--badge-cancelled-bg)',
+  textVar: 'var(--badge-cancelled-text)',
+};
+
+const getProdBadgeInfo = (raw?: string): ProdBadgeInfo | null => {
+  if (!raw) return null;
+  const s = raw.trim().toLowerCase();
+  if (!s) return null;
+  if (s === 'cancelled' || s === 'canceled') return PROD_BADGE_CANCELLED;
+  if (s === 'hiatus') return PROD_BADGE_HIATUS;
+  if (s === 'released') return PROD_BADGE_RELEASED;
+  if (s === 'finished' || s === 'ended') return PROD_BADGE_FINISHED;
+  if (
+    s === 'releasing' ||
+    s === 'returning series' ||
+    s === 'ongoing' ||
+    s === 'latest'
+  ) {
+    return PROD_BADGE_RELEASING;
+  }
+  if (s === 'in production' || s === 'post production') {
+    return PROD_BADGE_PRODUCTION;
+  }
+  if (
+    s === 'not_yet_released' ||
+    s === 'planned' ||
+    s === 'pilot' ||
+    s === 'rumored' ||
+    s === 'anons' ||
+    s === 'upcoming'
+  ) {
+    return PROD_BADGE_UPCOMING;
+  }
+  return null;
+};
 
 export const DetailModal = ({
   item,
@@ -138,35 +252,15 @@ export const DetailModal = ({
   fetchLibrary,
   userLibrary = [],
 }: DetailModalProps) => {
-  const { lang, t } = useContext(LangContext);
+  const { lang, t } = useLang();
 
   const [localData, setLocalData] = useState<DetailItem>(item);
   const [isActing, setIsActing] = useState(false);
   const [showFullDesc, setShowFullDesc] = useState(false);
   const [isExiting, setIsExiting] = useState(false);
 
-  const modalContentRef = useRef<HTMLDivElement>(null);
-  const wasTracked = useRef(!!trackedItem);
-
-  useEffect(() => {
-    if (!wasTracked.current && trackedItem) {
-      window.setTimeout(() => {
-        modalContentRef.current?.scrollTo({
-          top: modalContentRef.current.scrollHeight,
-          behavior: 'smooth',
-        });
-      }, 100);
-    }
-    wasTracked.current = !!trackedItem;
-  }, [trackedItem]);
-
-  const [isEditingCover, setIsEditingCover] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [isEditingType, setIsEditingType] = useState(false);
-  const [editCoverUrl, setEditCoverUrl] = useState('');
-
   const [shareCopied, setShareCopied] = useState(false);
-  const [shareError, setShareError] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
 
   const [tags, setTags] = useState<string[]>(trackedItem?.tags || []);
@@ -184,8 +278,13 @@ export const DetailModal = ({
     'idle'
   );
 
-  const [customLink, setCustomLink] = useState(trackedItem?.custom_link || '');
+  const [savedLink, setSavedLink] = useState(trackedItem?.custom_link || '');
+  const [draftLink, setDraftLink] = useState(trackedItem?.custom_link || '');
   const [isEditingLink, setIsEditingLink] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const linkInputRef = useRef<HTMLInputElement>(null);
+  const trackedIdRef = useRef<string | undefined>(trackedItem?.id);
+
   const [showReminder, setShowReminder] = useState(false);
 
   const [streamingProviders, setStreamingProviders] = useState<
@@ -216,9 +315,62 @@ export const DetailModal = ({
 
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const [isEditingCover, setIsEditingCover] = useState(false);
+  const [editCoverUrl, setEditCoverUrl] = useState('');
+
+  const [isEditingEpisodes, setIsEditingEpisodes] = useState(false);
+  const [episodesInput, setEpisodesInput] = useState('');
+
+  const [isTypeMenuOpen, setIsTypeMenuOpen] = useState(false);
+  const typeMenuRef = useRef<HTMLDivElement>(null);
+
+  // === Drag-to-close (mobile) ===
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [dragY, setDragY] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartY = useRef<number | null>(null);
+  const dragStartTime = useRef<number>(0);
+
+  // === Historique (retour Android / geste) ===
+  
+
   const source = getSource(localData);
   const mediaId = getMediaId(localData);
   const type = getType(localData);
+
+  const hasReminder =
+    reminderDays.length > 0 || Boolean(reminderExactDate);
+
+  useEffect(() => {
+    if (trackedItem?.id !== trackedIdRef.current) {
+      trackedIdRef.current = trackedItem?.id;
+      const persisted = trackedItem?.custom_link || '';
+      setSavedLink(persisted);
+      setDraftLink(persisted);
+      setIsEditingLink(false);
+      setLinkError(null);
+    }
+  }, [trackedItem?.id, trackedItem?.custom_link]);
+
+  useEffect(() => {
+    if (!isTypeMenuOpen) return;
+    const handlePointer = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('[data-type-menu]')) return;
+      setIsTypeMenuOpen(false);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsTypeMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointer);
+    document.addEventListener('touchstart', handlePointer);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handlePointer);
+      document.removeEventListener('touchstart', handlePointer);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [isTypeMenuOpen]);
 
   useEffect(() => {
     const fetchProviders = async () => {
@@ -312,7 +464,7 @@ export const DetailModal = ({
       const currentDate = overrides.date ?? reminderExactDate;
       const currentTime = overrides.time ?? reminderTime;
       const currentNotes = overrides.notesStr ?? notes;
-      const currentLink = overrides.link ?? customLink;
+      const currentLink = overrides.link ?? savedLink;
 
       let reminderDataStr = '';
       if (currentType === 'exact' && currentDate) {
@@ -353,22 +505,20 @@ export const DetailModal = ({
       reminderExactDate,
       reminderTime,
       notes,
-      customLink,
+      savedLink,
       onLibraryUpdate,
     ]
   );
 
   useEffect(() => {
     if (notes === initialNotes.current) return;
-
     setSyncStatus('syncing');
     const timer = window.setTimeout(() => {
       void saveExtras({ notesStr: notes });
       initialNotes.current = notes;
       setSyncStatus('synced');
-      window.setTimeout(() => setSyncStatus('idle'), 2000);
-    }, 800);
-
+      window.setTimeout(() => setSyncStatus('idle'), 1500);
+    }, 600);
     return () => window.clearTimeout(timer);
   }, [notes, saveExtras]);
 
@@ -377,47 +527,66 @@ export const DetailModal = ({
       void saveExtras({ notesStr: notes });
     }
     setIsExiting(true);
-    window.setTimeout(() => {
-      onClose();
-    }, 300);
+    window.setTimeout(() => onClose(), 240);
   }, [notes, saveExtras, onClose]);
 
-  const onCloseRef = useRef(safeClose);
+  // === Gestion historique : push à l'ouverture, pop pour fermer ===
+  const safeCloseRef = useRef(safeClose);
+  safeCloseRef.current = safeClose;
+  const didPushHistory = useRef(false);
+
   useEffect(() => {
-    onCloseRef.current = safeClose;
+    if (!didPushHistory.current) {
+      try {
+        window.history.pushState(
+          { ...(window.history.state || {}), akashaModal: true },
+          ''
+        );
+        didPushHistory.current = true;
+      } catch {}
+    }
+
+    const onPopState = () => {
+      if (didPushHistory.current) {
+        didPushHistory.current = false;
+        safeCloseRef.current();
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, []);
+
+  useEffect(() => {
+    const originalStyle = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') safeClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.body.style.overflow = originalStyle;
+      window.removeEventListener('keydown', handleKey);
+    };
   }, [safeClose]);
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  useEffect(() => {
-    const originalStyle = window.getComputedStyle(document.body).overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = originalStyle;
-    };
-  }, []);
-
-  useEffect(() => {
-    const checkAndRevalidate = async () => {
-      const freshData = await revalidateMediaDetails(item, lang);
-      if (freshData) {
-        if (trackedItem && trackedItem.runtime) delete freshData.runtime;
-        if (trackedItem && trackedItem.total_episodes) {
-          delete freshData.total_episodes;
-        }
-        setLocalData((prev) => ({ ...prev, ...freshData } as DetailItem));
+    const revalidate = async () => {
+      const fresh = await revalidateMediaDetails(item, lang);
+      if (fresh) {
+        if (trackedItem?.runtime) delete fresh.runtime;
+        if (trackedItem?.total_episodes) delete fresh.total_episodes;
+        setLocalData((prev) => ({ ...prev, ...fresh } as DetailItem));
       }
     };
-    void checkAndRevalidate();
+    void revalidate();
   }, [item, trackedItem, lang]);
 
   const normalizedTotal = getNormalizedTotal(localData);
+  const hasEpisodesCount =
+    typeof normalizedTotal === 'number' && normalizedTotal > 0;
 
   const handleAddOrUpdate = async (status: string) => {
     if (!user || !fetchLibrary) return;
@@ -434,9 +603,7 @@ export const DetailModal = ({
         status: status as LibraryStatus,
         updated_at: new Date().toISOString(),
       };
-      if (progressToSet !== undefined) {
-        updates.progress = progressToSet;
-      }
+      if (progressToSet !== undefined) updates.progress = progressToSet;
 
       if (onLibraryUpdate) onLibraryUpdate(trackedItem.id, updates);
       const { error } = await supabase
@@ -444,7 +611,6 @@ export const DetailModal = ({
         .update(updates)
         .match({ id: trackedItem.id });
       if (error) {
-        console.error('Erreur update statut:', error.message);
         setActionError(error.message);
       }
     } else {
@@ -466,10 +632,7 @@ export const DetailModal = ({
       const { error } = await supabase
         .from('user_media')
         .insert([insertPayload]);
-      if (error) {
-        console.error('Erreur insert user_media:', error.message);
-        setActionError(error.message);
-      }
+      if (error) setActionError(error.message);
     }
 
     await fetchLibrary();
@@ -480,16 +643,14 @@ export const DetailModal = ({
     if (!trackedItem || !user) return;
     setIsActing(true);
     setActionError(null);
-
     try {
       const { error } = await supabase
         .from('user_media')
         .delete()
         .match({ id: trackedItem.id });
-      if (error) {
-        setActionError(error.message);
-      }
+      if (error) setActionError(error.message);
       if (fetchLibrary) await fetchLibrary();
+      onClose();
     } catch (error) {
       console.error(error);
       setActionError('Erreur suppression');
@@ -538,14 +699,83 @@ export const DetailModal = ({
     if (error) console.error(error.message);
   };
 
-  const handleSaveCover = async () => {
-    setIsEditingCover(false);
-    const newUrl = editCoverUrl.trim() || null;
-    setLocalData((prev): DetailItem => {
-      if ('cover' in prev) {
-        return { ...prev, cover: newUrl } as MediaItem;
+  const handleShare = async (dataToShare: DetailItem) => {
+    setIsSharing(true);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) return;
+      const shortCode = Math.random().toString(36).substring(2, 8);
+      const { error } = await supabase.from('shared_links').insert([
+        {
+          id: shortCode,
+          media_data: dataToShare,
+          user_id: session.user.id,
+        },
+      ]);
+      if (!error) {
+        await copyTextToClipboard(`${APP_URL}/s/${shortCode}`);
+        setShareCopied(true);
+        window.setTimeout(() => setShareCopied(false), 1800);
       }
-      return { ...prev, cover_url: newUrl } as LibraryItem;
+    } finally {
+      setIsSharing(false);
+    }
+  };
+
+  const cancelLinkEdit = () => {
+    setDraftLink(savedLink);
+    setIsEditingLink(false);
+    setLinkError(null);
+  };
+
+  const handleSaveLink = async () => {
+    const res = normalizeAndValidateUrl(draftLink);
+    if (!res.valid) {
+      setLinkError(t('lien-invalide'));
+      return;
+    }
+    setLinkError(null);
+    const normalized = res.value;
+    setSavedLink(normalized);
+    setDraftLink(normalized);
+    setIsEditingLink(false);
+    await saveExtras({ link: normalized });
+  };
+
+  const handleDeleteLink = async () => {
+    setSavedLink('');
+    setDraftLink('');
+    setIsEditingLink(false);
+    setLinkError(null);
+    await saveExtras({ link: '' });
+  };
+
+  const handleActivateDefaultReminder = async () => {
+    if (reminderType === 'weekly') {
+      const todayNum = new Date().getDay();
+      const todayDay =
+        WEEK_DAYS.find((d) => d.num === todayNum) || WEEK_DAYS[0];
+      const newDays = [todayDay.value];
+      setReminderDays(newDays);
+      await saveExtras({ days: newDays });
+    } else {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const dateStr = `${yyyy}-${mm}-${dd}`;
+      setReminderExactDate(dateStr);
+      await saveExtras({ date: dateStr });
+    }
+  };
+
+  const handleSaveCover = async () => {
+    const newUrl = editCoverUrl.trim() || null;
+    setLocalData((prev) => {
+      if ('cover' in prev) return { ...prev, cover: newUrl };
+      return { ...prev, cover_url: newUrl };
     });
     if (trackedItem) {
       if (onLibraryUpdate) onLibraryUpdate(trackedItem.id, { cover_url: newUrl });
@@ -555,75 +785,40 @@ export const DetailModal = ({
         .match({ id: trackedItem.id });
       if (error) console.error(error.message);
     }
+    setIsEditingCover(false);
   };
 
-  const generateShortCode = () =>
-    Math.random().toString(36).substring(2, 8);
-
-  const handleShare = async (dataToShare: DetailItem) => {
-    setIsSharing(true);
-    setShareError(false);
-
-    try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session) {
-        setShareError(true);
-        window.setTimeout(() => setShareError(false), 2000);
-        return;
-      }
-
-      const shortCode = generateShortCode();
-      const { error } = await supabase.from('shared_links').insert([
-        {
-          id: shortCode,
-          media_data: dataToShare,
-          user_id: session.user.id,
-        },
-      ]);
-
-      if (error) {
-        console.error('Supabase a refusé l’insertion :', error.message);
-        setShareError(true);
-        window.setTimeout(() => setShareError(false), 2000);
-        return;
-      }
-
-      const shareUrl = `${APP_URL}/s/${shortCode}`;
-      const copied = await copyTextToClipboard(shareUrl);
-      if (!copied) {
-        setShareError(true);
-      } else {
-        setShareCopied(true);
-        window.setTimeout(() => setShareCopied(false), 2000);
-      }
-    } catch (err) {
-      console.error('Erreur inattendue :', err);
-      setShareError(true);
-      window.setTimeout(() => setShareError(false), 2000);
-    } finally {
-      setIsSharing(false);
-    }
+  const startEditEpisodes = () => {
+    setEpisodesInput(normalizedTotal != null ? String(normalizedTotal) : '');
+    setIsEditingEpisodes(true);
   };
 
-  const title = String(localData.title || '');
-  const cover = getCover(localData);
-  const description = String(
-    localData.description || t('description-en-cours-de-chargement')
-  );
-  const year = String(localData.year || t('annee-inconnue'));
-  const prodStatusLabel = mapStatusToLabel(localData.prod_status, t);
-  const statusColor = getStatusColorClasses(localData.prod_status);
-
-  const genres = localData.genres || [];
-
-  const handleTypeChange = async (newType: string) => {
+  const handleSaveEpisodes = async () => {
+    const parsed = parseInt(episodesInput, 10);
+    const newVal = Number.isNaN(parsed) || parsed < 0 ? null : parsed;
     setLocalData(
       (prev) =>
-        ({ ...prev, type: newType as MediaItem['type'] } as DetailItem)
+        ({
+          ...prev,
+          total_episodes: newVal,
+          totalEpisodes: newVal,
+        } as DetailItem)
     );
-    setIsEditingType(false);
+    if (trackedItem) {
+      if (onLibraryUpdate)
+        onLibraryUpdate(trackedItem.id, { total_episodes: newVal });
+      const { error } = await supabase
+        .from('user_media')
+        .update({ total_episodes: newVal })
+        .match({ id: trackedItem.id });
+      if (error) console.error(error.message);
+    }
+    setIsEditingEpisodes(false);
+  };
+
+  const handleTypeChange = async (newType: string) => {
+    setLocalData((prev) => ({ ...prev, type: newType as any }));
+    setIsTypeMenuOpen(false);
     if (trackedItem) {
       if (onLibraryUpdate) onLibraryUpdate(trackedItem.id, { type: newType });
       const { error } = await supabase
@@ -634,966 +829,1420 @@ export const DetailModal = ({
     }
   };
 
+  const title = String(localData.title || '');
+  const cover = getCover(localData);
+  const description = String(
+    localData.description || t('aucune-description-disponible')
+  );
+  const year = String(localData.year || t('annee-inconnue'));
+  const genres = localData.genres || [];
+  const creator = localData.creator ? String(localData.creator) : null;
+
+  const progressPct = trackedItem?.total_episodes
+    ? Math.min(
+        100,
+        Math.max(
+          0,
+          (trackedItem.progress / trackedItem.total_episodes) * 100
+        )
+      )
+    : 0;
+
+  const prodInfo = getProdBadgeInfo(localData.prod_status);
+  const isMovieFormat = type === 'movie';
+  const episodeUnit =
+    type === 'book'
+      ? t('pages_short')
+      : type === 'manga' || type === 'webtoon'
+      ? t('chapters_short')
+      : t('episodes_short');
+  const showCountSuffix = !isMovieFormat && hasEpisodesCount;
+  const hasBadge = Boolean(prodInfo);
+  const prodBadgeLabel = prodInfo ? t(prodInfo.labelKey) : null;
+
+  const formatLabelFor = (fmt: string): string => {
+    switch (fmt) {
+      case 'movie':
+        return t('type_movie');
+      case 'tv':
+        return t('type_tv');
+      case 'anime':
+        return t('type_anime');
+      case 'manga':
+        return t('type_manga');
+      case 'webtoon':
+        return t('type_webtoon');
+      case 'book':
+        return t('type_book');
+      case 'youtube':
+        return t('type_youtube');
+      default:
+        return fmt;
+    }
+  };
+
+  const renderFormatIcon = (fmt: string) => {
+    if (fmt === 'tv') {
+      return <Tv size={12} className="text-[var(--format-tv)] shrink-0" />;
+    }
+    if (fmt === 'movie') {
+      return <Film size={12} className="text-[var(--format-movie)] shrink-0" />;
+    }
+    if (fmt === 'anime') {
+      return (
+        <PlayCircle size={12} className="text-[var(--format-anime)] shrink-0" />
+      );
+    }
+    if (fmt === 'book') {
+      return <Book size={12} className="text-[var(--format-book)] shrink-0" />;
+    }
+    if (fmt === 'manga' || fmt === 'webtoon') {
+      return (
+        <BookOpen size={12} className="text-[var(--format-manga)] shrink-0" />
+      );
+    }
+    return (
+      <BookOpen size={12} className="text-[var(--format-default)] shrink-0" />
+    );
+  };
+
+  const openTrailer = () =>
+    window.open(
+      `https://www.google.com/search?q=${encodeURIComponent(
+        title + ' trailer'
+      )}`,
+      '_blank'
+    );
+
+  const openReleaseDate = () =>
+    window.open(
+      `https://www.google.com/search?q=${encodeURIComponent(
+        title + ' date de sortie'
+      )}`,
+      '_blank'
+    );
+
+  const renderBadge = () => {
+    if (!prodInfo || !prodBadgeLabel) return null;
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 normal-case rounded-none px-2.5 py-1 text-xs font-medium leading-none mb-2.5"
+        style={{
+          backgroundColor: prodInfo.bgVar,
+          color: prodInfo.textVar,
+        }}
+      >
+        {prodBadgeLabel}
+        {showCountSuffix && (
+          <>
+            <span>·</span>
+            <span>
+              {normalizedTotal ?? '?'} {episodeUnit}
+            </span>
+          </>
+        )}
+      </span>
+    );
+  };
+
+  const renderTitle = (variant: 'mobile' | 'desktop') => (
+    <h2
+      className={`font-bold text-[var(--text-main)] tracking-tight leading-tight break-words ${
+        variant === 'mobile' ? 'text-base' : 'text-2xl'
+      }`}
+    >
+      {title}
+    </h2>
+  );
+
+  const renderAuthor = () =>
+    creator ? (
+      <p className="text-sm">
+        <span className="text-[var(--text-muted)]">{t('par')} </span>
+        <span className="text-[var(--text-main)] font-medium hover:text-[var(--primary)] hover:underline transition-colors">
+          {creator}
+        </span>
+      </p>
+    ) : null;
+
+  const renderGenres = () =>
+    genres.length > 0 ? (
+      <div className="flex flex-wrap gap-1.5">
+        {genres.map((g) => (
+          <span
+            key={String(g)}
+            className="rounded-none px-2.5 py-1 text-xs font-medium not-italic normal-case bg-[var(--glass-bg)] text-[var(--text-main)]/85 border border-[var(--card-border)]"
+          >
+            {String(g)}
+          </span>
+        ))}
+      </div>
+    ) : null;
+
+  const renderProviders = () => {
+    if (isLoadingProviders && streamingProviders.length === 0) return null;
+    if (streamingProviders.length === 0) return null;
+    return (
+      <div className="flex items-center gap-2">
+        <span className="text-xs font-medium text-[var(--text-muted)]">
+          {t('disponible-sur')}
+        </span>
+        <div className="flex items-center gap-1.5">
+          {streamingProviders.slice(0, 4).map((prov, i) => (
+            <a
+              key={`${prov.name}-${i}`}
+              href={prov.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={prov.name}
+              className="w-5 h-5 rounded-md overflow-hidden bg-[var(--glass-bg)] border border-[var(--card-border)] shrink-0"
+            >
+              {prov.icon ? (
+                <img
+                  src={prov.icon}
+                  alt={prov.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="w-full h-full flex items-center justify-center text-[8px] font-bold text-[var(--text-main)]">
+                  {prov.name.substring(0, 2).toUpperCase()}
+                </span>
+              )}
+            </a>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const renderMetaLine = () => (
+    <div className="text-xs text-[var(--text-muted)] flex items-center gap-1.5 flex-wrap">
+      <div className="relative" data-type-menu ref={typeMenuRef}>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsTypeMenuOpen((v) => !v);
+          }}
+          className="flex items-center gap-1.5 hover:text-[var(--primary)] transition-colors"
+        >
+          {renderFormatIcon(type)}
+          <span>{formatLabelFor(type)}</span>
+        </button>
+        {isTypeMenuOpen && (
+          <div className="absolute z-30 left-0 top-full mt-1 w-40 bg-[var(--panel-bg)] border border-[var(--card-border)] rounded-xl shadow-xl py-1">
+            {FORMAT_OPTIONS.filter((o) => o.value !== 'all').map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleTypeChange(opt.value);
+                }}
+                className={`w-full text-left px-3 py-2 text-xs font-medium transition-colors ${
+                  type === opt.value
+                    ? 'bg-[var(--primary-soft)] text-[var(--primary-text)]'
+                    : 'text-[var(--text-main)] hover:bg-[var(--surface-2)]'
+                }`}
+              >
+                {opt.label ?? (opt.labelKey ? t(opt.labelKey) : opt.value)}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <span>·</span>
+      <span>{year}</span>
+      <span>·</span>
+      <span>{source.toUpperCase()}</span>
+      {!hasBadge && showCountSuffix && (
+        <>
+          <span>·</span>
+          <span>
+            {normalizedTotal ?? '?'} {episodeUnit}
+          </span>
+        </>
+      )}
+    </div>
+  );
+
+  const renderActionButtons = (variant: 'row' | 'column') => {
+    if (variant === 'row') {
+      const labeledBtnClass =
+        'h-10 w-full px-3.5 rounded-lg bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--card-border)] text-[var(--text-main)]/90 text-sm font-medium flex items-center justify-start gap-2.5 transition-colors active:scale-[0.98]';
+      return (
+        <div className="flex flex-col gap-2 w-full">
+          <button
+            type="button"
+            onClick={openTrailer}
+            className={labeledBtnClass}
+            aria-label={t('bande-annonce')}
+            title={t('bande-annonce')}
+          >
+            <PlayCircle size={15} />
+            <span>{t('bande-annonce')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={openReleaseDate}
+            className={labeledBtnClass}
+            aria-label={t('date-de-sortie')}
+            title={t('date-de-sortie')}
+          >
+            <CalendarIcon size={15} />
+            <span>{t('date-de-sortie')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleShare(localData)}
+            disabled={isSharing}
+            className={labeledBtnClass}
+            aria-label={t('partager')}
+            title={t('partager')}
+          >
+            {isSharing ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : shareCopied ? (
+              <Check size={14} className="text-[var(--success-text)]" />
+            ) : (
+              <Share2 size={15} />
+            )}
+            <span>
+              {shareCopied ? t('lien-copie') : t('partager')}
+            </span>
+          </button>
+        </div>
+      );
+    }
+
+    const iconBtnClass =
+      'w-9 h-9 rounded-lg bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors flex items-center justify-center active:scale-[0.94]';
+
+    return (
+      <div className="flex flex-col gap-1.5">
+        <button
+          type="button"
+          onClick={openTrailer}
+          className={iconBtnClass}
+          aria-label={t('bande-annonce')}
+          title={t('bande-annonce')}
+        >
+          <PlayCircle size={15} />
+        </button>
+        <button
+          type="button"
+          onClick={openReleaseDate}
+          className={iconBtnClass}
+          aria-label={t('date-de-sortie')}
+          title={t('date-de-sortie')}
+        >
+          <CalendarIcon size={15} />
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleShare(localData)}
+          disabled={isSharing}
+          className={iconBtnClass}
+          aria-label={t('partager')}
+          title={t('partager')}
+        >
+          {isSharing ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : shareCopied ? (
+            <Check size={14} className="text-[var(--success-text)]" />
+          ) : (
+            <Share2 size={15} />
+          )}
+        </button>
+      </div>
+    );
+  };
+
+  const renderDescription = () => (
+    <div>
+      <p
+        className={`text-sm text-[var(--text-muted)] leading-relaxed ${
+          !showFullDesc ? 'line-clamp-3' : ''
+        }`}
+      >
+        {description}
+      </p>
+      {description.length > 180 && (
+        <button
+          type="button"
+          onClick={() => setShowFullDesc((v) => !v)}
+          className="text-xs font-medium text-[var(--primary-text)] hover:underline mt-1.5"
+        >
+          {showFullDesc ? t('voir-moins-court') : t('voir-plus-court')}
+        </button>
+      )}
+    </div>
+  );
+
+  const renderBellButton = () => (
+    <button
+      type="button"
+      onClick={() => setShowReminder((v) => !v)}
+      aria-label={t('configurer-un-rappel')}
+      title={t('configurer-un-rappel')}
+      className={`h-11 w-11 shrink-0 rounded-xl border flex items-center justify-center transition-colors active:scale-[0.94] ${
+        showReminder || hasReminder
+          ? 'border-[var(--accent-reminder-border)] bg-[var(--accent-reminder-soft)] text-[var(--accent-reminder-text)]'
+          : 'border-[var(--card-border)] bg-[var(--glass-bg)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--glass-bg-hover)]'
+      }`}
+    >
+      <Bell size={16} />
+    </button>
+  );
+
+  const renderReminderPanel = (itemTracked: LibraryItem) => {
+    if (!showReminder) return null;
+    return (
+      <div className="mt-3 bg-[var(--accent-reminder-soft)] border border-[var(--accent-reminder-border)] rounded-xl p-4 space-y-3.5 animate-in fade-in zoom-in-95 duration-200">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-medium text-[var(--accent-reminder-text)] flex items-center gap-1.5">
+            <Bell size={15} strokeWidth={2} />
+            {t('rappel')}
+          </p>
+          <div className="flex bg-[var(--glass-bg)] rounded-lg p-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setReminderType('weekly');
+                void saveExtras({ type: 'weekly' });
+              }}
+              className={`text-xs font-semibold px-3 py-1.5 rounded-md transition-colors ${
+                reminderType === 'weekly'
+                  ? 'bg-[var(--accent-reminder)] text-[var(--accent-reminder-fg)]'
+                  : 'text-[var(--text-muted)]'
+              }`}
+            >
+              {t('hebdomadaire')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setReminderType('exact');
+                void saveExtras({ type: 'exact' });
+              }}
+              className={`text-xs font-semibold px-3 py-1.5 rounded-md transition-colors ${
+                reminderType === 'exact'
+                  ? 'bg-[var(--accent-reminder)] text-[var(--accent-reminder-fg)]'
+                  : 'text-[var(--text-muted)]'
+              }`}
+            >
+              {t('date-precise')}
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3.5">
+          {reminderType === 'weekly' ? (
+            <>
+              <div className="flex items-center gap-2">
+                {WEEK_DAYS.map((day, idx) => {
+                  const isSelected = reminderDays.includes(day.value);
+                  return (
+                    <button
+                      key={`${day.value}-${idx}`}
+                      type="button"
+                      onClick={() => {
+                        const newDays = isSelected
+                          ? reminderDays.filter((d) => d !== day.value)
+                          : [...reminderDays, day.value];
+                        setReminderDays(newDays);
+                        void saveExtras({ days: newDays });
+                      }}
+                      className={`w-9 h-9 rounded-full text-xs font-semibold tabular-nums flex items-center justify-center transition-all ${
+                        isSelected
+                          ? 'bg-[var(--accent-reminder)] text-[var(--accent-reminder-fg)]'
+                          : 'bg-[var(--glass-bg)] text-[var(--text-muted)] hover:bg-[var(--glass-bg-hover)]'
+                      }`}
+                    >
+                      {t(day.labelKey)}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="w-auto min-w-[175px] h-10">
+                  <CustomSelect
+                    value={reminderFreq}
+                    onChange={(val) => {
+                      setReminderFreq(val);
+                      void saveExtras({ freq: val });
+                    }}
+                    options={[...FREQUENCY_OPTIONS]}
+                    placement="top"
+                    className="!h-10 !bg-[var(--panel-bg)]/80 !border-[var(--card-border)] !rounded-lg !px-3 !text-sm"
+                  />
+                </div>
+
+                <div className="relative w-[110px] h-10 shrink-0">
+                  <Clock
+                    size={14}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none"
+                  />
+                  <input
+                    type="time"
+                    value={reminderTime}
+                    onChange={(e) => setReminderTime(e.target.value)}
+                    onBlur={() => void saveExtras()}
+                    className="w-full h-10 bg-[var(--panel-bg)]/80 border border-[var(--card-border)] text-[var(--text-main)] text-sm tabular-nums rounded-lg pl-9 pr-2 outline-none focus:border-[var(--accent-reminder)] [color-scheme:light] dark:[color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden"
+                  />
+                </div>
+
+                {hasReminder ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setReminderDays([]);
+                      setReminderExactDate('');
+                      const { error } = await supabase
+                        .from('user_media')
+                        .update({
+                          reminder_day: null,
+                          reminder_time: null,
+                        })
+                        .match({ id: itemTracked.id });
+                      if (error) console.error(error.message);
+                      if (onLibraryUpdate) {
+                        onLibraryUpdate(itemTracked.id, {
+                          reminder_day: null,
+                          reminder_time: null,
+                        });
+                      }
+                      setShowReminder(false);
+                    }}
+                    className="ml-auto text-xs font-medium text-[var(--text-muted)] hover:text-rose-500 flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-rose-500/10 transition-colors"
+                  >
+                    <BellOff size={13} /> {t('desactiver')}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleActivateDefaultReminder()}
+                    className="ml-auto text-xs font-medium text-[var(--accent-reminder-text)] hover:underline flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-[var(--accent-reminder-soft)] transition-colors"
+                  >
+                    <BellRing size={13} /> {t('activer')}
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative flex-1 min-w-[170px] h-10">
+                <CalendarIcon
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none"
+                />
+                <input
+                  type="date"
+                  value={reminderExactDate}
+                  onChange={(e) => setReminderExactDate(e.target.value)}
+                  onBlur={() => void saveExtras()}
+                  className="w-full h-10 bg-[var(--panel-bg)]/80 border border-[var(--card-border)] text-[var(--text-main)] text-sm tabular-nums rounded-lg pl-9 pr-2 outline-none focus:border-[var(--accent-reminder)] [color-scheme:light] dark:[color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden"
+                />
+              </div>
+
+              <div className="relative w-[110px] h-10 shrink-0">
+                <Clock
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none"
+                />
+                <input
+                  type="time"
+                  value={reminderTime}
+                  onChange={(e) => setReminderTime(e.target.value)}
+                  onBlur={() => void saveExtras()}
+                  className="w-full h-10 bg-[var(--panel-bg)]/80 border border-[var(--card-border)] text-[var(--text-main)] text-sm tabular-nums rounded-lg pl-9 pr-2 outline-none focus:border-[var(--accent-reminder)] [color-scheme:light] dark:[color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden"
+                />
+              </div>
+
+              {hasReminder ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setReminderDays([]);
+                    setReminderExactDate('');
+                    const { error } = await supabase
+                      .from('user_media')
+                      .update({
+                        reminder_day: null,
+                        reminder_time: null,
+                      })
+                      .match({ id: itemTracked.id });
+                    if (error) console.error(error.message);
+                    if (onLibraryUpdate) {
+                      onLibraryUpdate(itemTracked.id, {
+                        reminder_day: null,
+                        reminder_time: null,
+                      });
+                    }
+                    setShowReminder(false);
+                  }}
+                  className="ml-auto text-xs font-medium text-[var(--text-muted)] hover:text-rose-500 flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-rose-500/10 transition-colors"
+                >
+                  <BellOff size={13} /> {t('desactiver')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleActivateDefaultReminder()}
+                  className="ml-auto text-xs font-medium text-[var(--accent-reminder-text)] hover:underline flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-[var(--accent-reminder-soft)] transition-colors"
+                >
+                  <BellRing size={13} /> {t('activer')}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderLinkBlock = (itemTracked: LibraryItem) => {
+    const hasSavedLink = savedLink.trim().length > 0;
+    const isEditMode = !hasSavedLink || isEditingLink;
+    const linkLabel = hasSavedLink ? t('lien') : t('ajouter-un-lien');
+    const draftCheck = normalizeAndValidateUrl(draftLink);
+    const safeSavedHref = savedLink.startsWith('http')
+      ? savedLink
+      : `https://${savedLink}`;
+
+    return (
+      <div>
+        <p className="text-xs font-medium text-[var(--text-muted)] mb-2">
+          {linkLabel}
+        </p>
+
+        {isEditMode ? (
+          <>
+            <div className="flex items-center gap-2">
+              <div className="flex-1 min-w-0 h-11 flex items-center gap-2 px-3.5 bg-[var(--glass-bg)] border border-[var(--card-border)] rounded-xl focus-within:border-[var(--primary)]/60 transition-colors">
+                <Link2 size={14} className="text-[var(--text-muted)] shrink-0" />
+                <input
+                  ref={linkInputRef}
+                  autoFocus={isEditingLink}
+                  type="text"
+                  placeholder="https://..."
+                  value={draftLink}
+                  onChange={(e) => {
+                    setDraftLink(e.target.value);
+                    if (linkError) setLinkError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleSaveLink();
+                    } else if (e.key === 'Escape' && hasSavedLink) {
+                      e.preventDefault();
+                      cancelLinkEdit();
+                    }
+                  }}
+                  onBlur={() => {
+                    if (
+                      draftLink.trim().length > 0 &&
+                      !normalizeAndValidateUrl(draftLink).valid
+                    ) {
+                      setLinkError(t('lien-invalide'));
+                    }
+                  }}
+                  className="w-full bg-transparent text-sm text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)]"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleSaveLink()}
+                disabled={!draftCheck.valid}
+                aria-label={t('enregistrer')}
+                title={t('enregistrer')}
+                className="h-11 w-11 shrink-0 rounded-xl bg-[var(--primary)] hover:opacity-90 text-[var(--primary-contrast)] flex items-center justify-center disabled:opacity-40 disabled:pointer-events-none transition-colors active:scale-[0.94]"
+              >
+                <Check size={16} />
+              </button>
+
+              {hasSavedLink && (
+                <button
+                  type="button"
+                  onClick={cancelLinkEdit}
+                  aria-label={t('annuler')}
+                  title={t('annuler')}
+                  className="h-11 w-11 shrink-0 rounded-xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--card-border)] text-[var(--text-muted)] hover:text-[var(--text-main)] flex items-center justify-center transition-colors active:scale-[0.94]"
+                >
+                  <X size={16} />
+                </button>
+              )}
+
+              {renderBellButton()}
+            </div>
+
+            {linkError && (
+              <p className="text-xs text-rose-400 mt-1.5">{linkError}</p>
+            )}
+          </>
+        ) : (
+          <div className="flex items-center gap-2">
+            <a
+              href={safeSavedHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 min-w-0 h-11 px-4 rounded-xl bg-[var(--primary)] hover:opacity-90 text-[var(--primary-contrast)] font-semibold text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.97]"
+            >
+              <ExternalLink size={16} className="shrink-0" />
+              <span className="sm:hidden">{t('ouvrir-court')}</span>
+              <span className="hidden sm:inline truncate">
+                {t('ouvrir-le-lien')}
+              </span>
+            </a>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDraftLink(savedLink);
+                setIsEditingLink(true);
+                setLinkError(null);
+                window.setTimeout(() => linkInputRef.current?.focus(), 0);
+              }}
+              aria-label={t('modifier-le-lien')}
+              title={t('modifier-le-lien')}
+              className="h-11 w-11 shrink-0 rounded-xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--card-border)] text-[var(--text-muted)] hover:text-[var(--text-main)] flex items-center justify-center transition-colors active:scale-[0.94]"
+            >
+              <Pencil size={16} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleDeleteLink()}
+              aria-label={t('supprimer-le-lien')}
+              title={t('supprimer-le-lien')}
+              className="h-11 w-11 shrink-0 rounded-xl bg-[var(--glass-bg)] hover:bg-rose-500/12 border border-[var(--card-border)] hover:border-rose-500/30 text-[var(--text-muted)] hover:text-rose-500 flex items-center justify-center transition-colors active:scale-[0.94]"
+            >
+              <Trash2 size={16} />
+            </button>
+
+            {renderBellButton()}
+          </div>
+        )}
+
+        {renderReminderPanel(itemTracked)}
+      </div>
+    );
+  };
+
+  const renderTagsBlock = (itemTracked: LibraryItem) => (
+    <div>
+      <p className="text-xs font-medium text-[var(--text-muted)] mb-2">
+        {t('tags-et-listes')}
+      </p>
+      <TagEditor
+        currentTags={tags}
+        allTags={allUserTags}
+        onTagsChange={async (newTags) => {
+          setTags(newTags);
+          if (onLibraryUpdate) {
+            onLibraryUpdate(itemTracked.id, { tags: newTags });
+          }
+          const { error } = await supabase
+            .from('user_media')
+            .update({ tags: newTags })
+            .match({ id: itemTracked.id });
+          if (error) console.error(error.message);
+        }}
+      />
+    </div>
+  );
+
+  const renderNotesBlock = () => (
+    <div>
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-xs font-medium text-[var(--text-muted)]">
+          {t('notes')}
+        </p>
+        <div className="flex items-center gap-1 text-[10px] font-bold h-4">
+          {syncStatus === 'syncing' && (
+            <>
+              <Loader2
+                size={11}
+                className="animate-spin text-[var(--primary)]"
+              />
+              <span className="text-[var(--primary-text)]">
+                {t('enregistrement')}
+              </span>
+            </>
+          )}
+          {syncStatus === 'synced' && (
+            <>
+              <Check size={11} className="text-[var(--success-text)]" />
+              <span className="text-[var(--success-text)]">
+                {t('sauvegarde')}
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+      <textarea
+        placeholder={t('bloc-note-enregistre-automatiquement')}
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+        className="w-full bg-[var(--glass-bg)] border border-[var(--card-border)] text-[var(--text-main)] text-sm leading-relaxed rounded-xl px-4 py-3 min-h-[104px] focus:outline-none focus:border-[var(--primary)]/60 transition-colors resize-none placeholder:text-[var(--text-muted)] custom-scrollbar"
+      />
+    </div>
+  );
+
+  const renderProgressBar = () => {
+    if (!trackedItem) return null;
+    return (
+      <div className="absolute top-0 left-0 right-0 h-[3px] bg-[var(--border-color)]/35 overflow-hidden">
+        <div
+          className="h-full bg-[var(--primary)] transition-[width] duration-300 ease-out"
+          style={{ width: `${progressPct}%` }}
+        />
+      </div>
+    );
+  };
+
+  const renderDeleteConfirm = (compact: boolean, itemTracked: LibraryItem) => (
+    <div
+      className={`flex items-center justify-between gap-3 ${
+        compact ? 'flex-1 min-w-0' : 'flex-1'
+      } h-10 px-3 bg-[var(--glass-bg)] border border-[var(--danger)]/40 rounded-xl`}
+    >
+      <span className="text-sm font-medium text-[var(--text-main)] truncate">
+        {t('etes-vous-sur')}
+      </span>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => setShowDeleteConfirm(false)}
+          className="px-3 py-1 rounded-lg text-[11px] font-bold bg-[var(--surface-2)] text-[var(--text-main)] border border-[var(--card-border)] hover:bg-[var(--surface-3)] transition-colors active:scale-[0.97]"
+        >
+          {t('non')}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setShowDeleteConfirm(false);
+            void handleRemove();
+          }}
+          className="px-3 py-1 rounded-lg text-[11px] font-bold bg-[var(--danger)] text-white hover:opacity-90 transition-colors active:scale-[0.97]"
+        >
+          {t('oui')}
+        </button>
+      </div>
+      <span className="sr-only">{itemTracked.id}</span>
+    </div>
+  );
+
+  const renderCounter = (
+    itemTracked: LibraryItem,
+    variant: 'mobile' | 'desktop'
+  ) => {
+    const sizeCls = variant === 'mobile' ? 'h-11 px-3.5' : 'h-10 px-3.5';
+    if (isEditingEpisodes) {
+      return (
+        <span
+          className={`${sizeCls} flex items-center justify-center gap-0.5 rounded-lg bg-[var(--glass-bg)] border border-[var(--primary)]/60 text-sm font-semibold tabular-nums whitespace-nowrap shrink-0 text-[var(--text-main)]`}
+        >
+          <span>{itemTracked.progress}</span>
+          <span className="text-[var(--text-muted)]">/</span>
+          <input
+            autoFocus
+            type="number"
+            min="0"
+            value={episodesInput}
+            onChange={(e) => setEpisodesInput(e.target.value)}
+            onBlur={() => void handleSaveEpisodes()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void handleSaveEpisodes();
+              }
+              if (e.key === 'Escape') {
+                setIsEditingEpisodes(false);
+              }
+            }}
+            className="w-12 h-6 bg-[var(--panel-bg)] border border-[var(--card-border)] rounded px-1 text-sm text-[var(--text-main)] outline-none text-center tabular-nums"
+          />
+        </span>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          startEditEpisodes();
+        }}
+        className={`${sizeCls} flex items-center justify-center gap-0.5 rounded-lg bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--card-border)] text-sm font-semibold tabular-nums whitespace-nowrap shrink-0 text-[var(--text-main)] transition-colors active:scale-[0.97]`}
+        aria-label={t('modifier-le-total-episodes')}
+        title={t('modifier-le-total-episodes')}
+      >
+        <span>{itemTracked.progress}</span>
+        <span className="text-[var(--text-muted)]">/</span>
+        <span className="underline decoration-dotted decoration-[var(--text-muted)]/50 underline-offset-2">
+          {itemTracked.total_episodes ?? '?'}
+        </span>
+      </button>
+    );
+  };
+
+  const renderMinusButton = (
+    itemTracked: LibraryItem,
+    variant: 'mobile' | 'desktop'
+  ) => {
+    const disabled = itemTracked.progress <= 0;
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={async () => {
+          const nextP = Math.max(0, itemTracked.progress - 1);
+          const updates = {
+            progress: nextP,
+            updated_at: new Date().toISOString(),
+          };
+          if (onLibraryUpdate) onLibraryUpdate(itemTracked.id, updates);
+          const { error } = await supabase
+            .from('user_media')
+            .update(updates)
+            .match({ id: itemTracked.id });
+          if (error) console.error(error.message);
+        }}
+        aria-label="-1"
+        className={`${
+          variant === 'mobile' ? 'flex-1 h-11' : 'h-10 w-10'
+        } flex items-center justify-center rounded-xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--card-border)] text-[var(--text-main)] disabled:opacity-35 transition-colors active:scale-[0.97]`}
+      >
+        <Minus size={16} strokeWidth={2.5} />
+      </button>
+    );
+  };
+
+  const renderPlusButton = (
+    itemTracked: LibraryItem,
+    variant: 'mobile' | 'desktop'
+  ) => {
+    const disabled =
+      itemTracked.total_episodes !== null &&
+      itemTracked.progress >= itemTracked.total_episodes;
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={async () => {
+          const nextP = itemTracked.progress + 1;
+          if (
+            itemTracked.total_episodes &&
+            nextP > itemTracked.total_episodes
+          ) {
+            return;
+          }
+          const updates: Partial<LibraryItem> = {
+            progress: nextP,
+            updated_at: new Date().toISOString(),
+          };
+          if (
+            itemTracked.total_episodes &&
+            nextP === itemTracked.total_episodes
+          ) {
+            updates.status = 'completed';
+          }
+          if (onLibraryUpdate) onLibraryUpdate(itemTracked.id, updates);
+          const { error } = await supabase
+            .from('user_media')
+            .update(updates)
+            .match({ id: itemTracked.id });
+          if (error) console.error(error.message);
+        }}
+        aria-label="+1"
+        className={`${
+          variant === 'mobile' ? 'flex-[1.35] h-11' : 'h-10 min-w-[96px]'
+        } flex items-center justify-center gap-1.5 rounded-xl bg-[var(--primary)] hover:opacity-90 text-[var(--primary-contrast)] font-semibold disabled:opacity-35 transition-all active:scale-[0.97]`}
+      >
+        <Plus size={16} strokeWidth={2.5} />
+      </button>
+    );
+  };
+
+  const renderStatusSelect = (
+    itemTracked: LibraryItem,
+    variant: 'mobile' | 'desktop'
+  ) => (
+    <div
+      className={
+        variant === 'mobile'
+          ? 'flex-1 min-w-0 h-11'
+          : 'h-10 min-w-[148px] max-w-[190px] w-auto'
+      }
+    >
+      <CustomSelect
+        placement="top"
+        value={String(itemTracked.status)}
+        onChange={(val) => void handleAddOrUpdate(val)}
+        options={STATUS_OPTIONS.filter((o) => o.value !== '')}
+        className={
+          variant === 'mobile'
+            ? '!h-11 !bg-[var(--glass-bg)] !border-[var(--card-border)] !rounded-xl !px-3.5'
+            : '!h-10 !bg-[var(--glass-bg)] !border-[var(--card-border)] !rounded-xl !px-3.5'
+        }
+      />
+    </div>
+  );
+
+  const renderIconButton = (
+    variant: 'mobile' | 'desktop',
+    opts: {
+      label: string;
+      onClick: () => void;
+      active?: boolean;
+      danger?: boolean;
+      children: ReactNode;
+    }
+  ) => {
+    const size = variant === 'mobile' ? 'h-11 w-11' : 'h-10 w-10';
+    const base = `${size} shrink-0 rounded-xl flex items-center justify-center transition-colors active:scale-[0.94]`;
+
+    if (opts.danger) {
+      return (
+        <button
+          type="button"
+          onClick={opts.onClick}
+          aria-label={opts.label}
+          title={opts.label}
+          className={`${base} bg-[var(--glass-bg)] border border-[var(--card-border)] text-rose-500/85 hover:bg-rose-500/10 hover:text-rose-500`}
+        >
+          {opts.children}
+        </button>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={opts.onClick}
+        aria-label={opts.label}
+        title={opts.label}
+        className={`${base} border ${
+          opts.active
+            ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
+            : 'border-[var(--card-border)] bg-[var(--glass-bg)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--glass-bg-hover)]'
+        }`}
+      >
+        {opts.children}
+      </button>
+    );
+  };
+
+  const renderFooter = (variant: 'mobile' | 'desktop') => {
+    if (!trackedItem) {
+      return (
+        <div
+          className={`shrink-0 bg-[var(--panel-bg)] ${
+            variant === 'mobile'
+              ? 'px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]'
+              : 'px-6 py-4'
+          }`}
+        >
+          {isActing ? (
+            <div className="flex justify-center py-2.5">
+              <Loader2 className="animate-spin text-[var(--primary)]" size={18} />
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleAddOrUpdate('watching')}
+              className={`${
+                variant === 'mobile' ? 'w-full' : 'min-w-[220px] ml-auto block'
+              } h-11 px-6 rounded-xl bg-[var(--primary)] hover:opacity-90 text-[var(--primary-contrast)] font-semibold text-sm transition-all active:scale-[0.97]`}
+            >
+              {t('ajouter-a-ma-liste')}
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    const itemTracked: LibraryItem = trackedItem;
+    const isRanked = itemTracked.rating !== null;
+    const isFav = Boolean(itemTracked.is_favorite);
+
+    if (variant === 'desktop') {
+      return (
+        <div className="relative shrink-0 bg-[var(--panel-bg)]">
+          {renderProgressBar()}
+          <div className="flex items-center justify-between gap-4 px-6 pt-4 pb-4">
+            {!showDeleteConfirm ? (
+              <div className="flex items-center gap-2">
+                {renderStatusSelect(itemTracked, 'desktop')}
+                {renderIconButton('desktop', {
+                  label: isRanked
+                    ? t('retirer-du-classement')
+                    : t('ajouter-au-classement'),
+                  active: isRanked,
+                  onClick: isRanked
+                    ? () => void handleRemoveFromRanking()
+                    : () => void handleAddToRanking(),
+                  children: (
+                    <Trophy
+                      size={15}
+                      className={
+                        isRanked ? 'fill-[var(--primary-text)]' : ''
+                      }
+                    />
+                  ),
+                })}
+                {renderIconButton('desktop', {
+                  label: t('favori'),
+                  active: isFav,
+                  onClick: () => void toggleFavoriteModal(),
+                  children: (
+                    <Heart
+                      size={15}
+                      className={isFav ? 'fill-[var(--primary-text)]' : ''}
+                    />
+                  ),
+                })}
+                {renderIconButton('desktop', {
+                  label: t('supprimer-de-la-liste'),
+                  danger: true,
+                  onClick: () => setShowDeleteConfirm(true),
+                  children: <Trash2 size={15} />,
+                })}
+              </div>
+            ) : (
+              renderDeleteConfirm(false, itemTracked)
+            )}
+
+            <div className="flex items-center gap-2 shrink-0">
+              {renderCounter(itemTracked, 'desktop')}
+              {renderMinusButton(itemTracked, 'desktop')}
+              {renderPlusButton(itemTracked, 'desktop')}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="relative shrink-0 bg-[var(--panel-bg)]">
+        {renderProgressBar()}
+        <div className="pt-3 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-2.5">
+          <div className="flex items-center gap-2">
+            {renderCounter(itemTracked, 'mobile')}
+            {renderMinusButton(itemTracked, 'mobile')}
+            {renderPlusButton(itemTracked, 'mobile')}
+          </div>
+
+          {!showDeleteConfirm ? (
+            <div className="flex items-center gap-2">
+              {renderStatusSelect(itemTracked, 'mobile')}
+              {renderIconButton('mobile', {
+                label: isRanked
+                  ? t('retirer-du-classement')
+                  : t('ajouter-au-classement'),
+                active: isRanked,
+                onClick: isRanked
+                  ? () => void handleRemoveFromRanking()
+                  : () => void handleAddToRanking(),
+                children: (
+                  <Trophy
+                    size={15}
+                    className={isRanked ? 'fill-[var(--primary-text)]' : ''}
+                  />
+                ),
+              })}
+              {renderIconButton('mobile', {
+                label: t('favori'),
+                active: isFav,
+                onClick: () => void toggleFavoriteModal(),
+                children: (
+                  <Heart
+                    size={15}
+                    className={isFav ? 'fill-[var(--primary-text)]' : ''}
+                  />
+                ),
+              })}
+              {renderIconButton('mobile', {
+                label: t('supprimer-de-la-liste'),
+                danger: true,
+                onClick: () => setShowDeleteConfirm(true),
+                children: <Trash2 size={15} />,
+              })}
+            </div>
+          ) : (
+            renderDeleteConfirm(true, itemTracked)
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderPoster = (
+    size: 'mobile' | 'desktop-preview' | 'desktop-tracked'
+  ) => {
+    const cls =
+      size === 'mobile'
+        ? 'w-[116px]'
+        : size === 'desktop-preview'
+        ? 'w-full max-w-[192px]'
+        : 'w-full';
+    return (
+      <div
+        className={`${cls} aspect-[2/3] rounded-xl overflow-hidden bg-[var(--surface-3)] border border-[var(--card-border)] shrink-0 relative group`}
+      >
+        {isEditingCover ? (
+          <div className="absolute inset-0 bg-[var(--panel-bg)]/95 p-2 flex flex-col gap-2 z-20">
+            <textarea
+              autoFocus
+              value={editCoverUrl}
+              onChange={(e) => setEditCoverUrl(e.target.value)}
+              placeholder="https://..."
+              className="w-full flex-1 bg-[var(--glass-bg)] border border-[var(--card-border)] rounded-lg p-2 text-xs text-[var(--text-main)] outline-none resize-none"
+            />
+            <div className="flex gap-1">
+              <button
+                type="button"
+                onClick={() => setIsEditingCover(false)}
+                className="flex-1 h-8 rounded-lg bg-[var(--glass-bg)] border border-[var(--card-border)] text-xs font-medium text-[var(--text-main)]"
+              >
+                {t('annuler')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSaveCover()}
+                className="flex-1 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-contrast)] text-xs font-semibold"
+              >
+                {t('sauver')}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {cover ? (
+              <img
+                src={String(cover)}
+                alt={title}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center">
+                <BookOpen size={32} className="text-[var(--text-faint)]" />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setEditCoverUrl(String(cover || ''));
+                setIsEditingCover(true);
+              }}
+              className="absolute top-2 left-2 z-10 h-7 w-7 rounded-full bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--card-border)] text-[var(--text-muted)] hover:text-[var(--text-main)] flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+              aria-label={t('modifier-limage')}
+              title={t('modifier-limage')}
+            >
+              <Pencil size={12} />
+            </button>
+          </>
+        )}
+      </div>
+    );
+  };
+
+  const isTracked = Boolean(trackedItem);
+
+  // === Drag handlers ===
+  const onDragStart = (clientY: number) => {
+    if (window.innerWidth >= 768) return;
+    dragStartY.current = clientY;
+    dragStartTime.current = performance.now();
+    setIsDragging(true);
+  };
+
+  const onDragMove = (clientY: number) => {
+    if (dragStartY.current == null) return;
+    const delta = clientY - dragStartY.current;
+    if (delta > 0) {
+      setDragY(delta);
+    }
+  };
+
+  const onDragEnd = () => {
+    if (dragStartY.current == null) return;
+    const delta = dragY;
+    const elapsed = performance.now() - dragStartTime.current;
+    const velocity = elapsed > 0 ? delta / elapsed : 0;
+
+    dragStartY.current = null;
+    setIsDragging(false);
+
+    if (delta > 110 || velocity > 0.6) {
+      setDragY(window.innerHeight);
+      window.setTimeout(() => safeClose(), 180);
+    } else {
+      setDragY(0);
+    }
+  };
+
+  const sheetTransform = isDragging
+    ? `translateY(${dragY}px)`
+    : dragY > 0
+    ? `translateY(${dragY}px)`
+    : undefined;
+
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center mobile-blur-fix p-0 sm:p-6 overflow-hidden transition-opacity duration-300 ${
+      className={`fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-6 transition-opacity duration-200 ${
         isExiting ? 'opacity-0' : 'opacity-100'
       }`}
+      style={{
+        backgroundColor: 'var(--modal-backdrop)',
+        backdropFilter: 'blur(4px)',
+        WebkitBackdropFilter: 'blur(4px)',
+      }}
       onClick={safeClose}
     >
       <div
-        className={`bg-[var(--panel-bg)] sm:border border-[var(--border-color)] rounded-t-3xl sm:rounded-3xl w-full max-w-xl shadow-2xl relative mt-auto mb-0 sm:my-auto flex flex-col h-[92dvh] sm:h-auto sm:max-h-[85vh] ${
+        ref={sheetRef}
+        className={`relative flex flex-col overflow-hidden w-full ${
+          isTracked ? 'md:max-w-[960px]' : 'md:max-w-[740px]'
+        } rounded-t-3xl md:rounded-2xl max-h-[92dvh] md:max-h-[88vh] ${
           isExiting ? 'animate-modal-out' : 'animate-modal'
         }`}
+        style={{
+          backgroundColor: 'var(--panel-bg)',
+          borderColor: 'var(--card-border)',
+          borderWidth: '1px',
+          borderStyle: 'solid',
+          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.5)',
+          transform: sheetTransform,
+          transition: isDragging
+            ? 'none'
+            : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+          touchAction: 'none',
+        }}
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Poignée mobile + zone de drag */}
+        <div
+          className="md:hidden flex justify-center pt-2.5 pb-1 shrink-0 cursor-grab active:cursor-grabbing"
+          onTouchStart={(e) => onDragStart(e.touches[0].clientY)}
+          onTouchMove={(e) => onDragMove(e.touches[0].clientY)}
+          onTouchEnd={onDragEnd}
+          onMouseDown={(e) => onDragStart(e.clientY)}
+          onMouseMove={(e) => {
+            if (dragStartY.current != null) onDragMove(e.clientY);
+          }}
+          onMouseUp={onDragEnd}
+          onMouseLeave={() => {
+            if (dragStartY.current != null) onDragEnd();
+          }}
+        >
+          <div className="w-10 h-1 rounded-full bg-[var(--text-muted)]/30" />
+        </div>
+
         <button
           type="button"
           onClick={safeClose}
-          className="absolute top-4 left-4 z-30 bg-[var(--bg-base)]/80 backdrop-blur-md p-2 rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors border border-[var(--border-color)] shadow-sm"
+          aria-label={t('fermer')}
+          title={t('fermer')}
+          className="absolute top-3 md:top-4 right-3 md:right-4 z-30 h-9 w-9 rounded-full flex items-center justify-center bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors active:scale-[0.94]"
         >
-          <X size={20} strokeWidth={3} />
+          <X size={16} strokeWidth={2.5} />
         </button>
 
-        <div
-          className="flex-1 overflow-y-auto custom-scrollbar p-6 sm:p-8"
-          ref={modalContentRef}
-        >
-          <div className="flex justify-center mb-6 mt-4">
-            <div className="w-48 aspect-[2/3] relative rounded-xl overflow-hidden shadow-2xl shadow-black/50 border border-[var(--border-color)] group">
-              {isEditingCover ? (
-                <div className="absolute inset-0 bg-[var(--panel-bg)] flex flex-col items-center justify-center p-3 z-30">
-                  <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase mb-2">
-                    {t('url-de-limage')}
-                  </label>
-                  <textarea
-                    autoFocus
-                    className="w-full flex-1 bg-[var(--bg-base)] border border-[var(--border-color)] text-[var(--text-main)] text-xs rounded p-2 mb-2 resize-none outline-none focus:border-[var(--primary)] custom-scrollbar"
-                    value={editCoverUrl}
-                    onChange={(e) => setEditCoverUrl(e.target.value)}
-                  />
-                  <div className="flex gap-2 w-full">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsEditingCover(false);
-                        setEditCoverUrl(String(cover || ''));
-                      }}
-                      className="flex-1 bg-[var(--bg-base)] text-[var(--text-muted)] hover:text-red-500 rounded py-1.5 text-xs font-bold transition-colors"
-                    >
-                      {t('annuler')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleSaveCover()}
-                      className="flex-1 bg-[var(--primary)] text-white rounded py-1.5 text-xs font-bold shadow-md"
-                    >
-                      {t('sauver')}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  {cover ? (
-                    <img
-                      src={String(cover)}
-                      alt={title}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-[var(--bg-base)] flex items-center justify-center">
-                      <BookOpen size={48} className="text-[var(--text-muted)]" />
-                    </div>
-                  )}
-
-                  <div
-                    className="absolute top-2 left-2 z-20 cursor-pointer"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (trackedItem) setIsEditingType((v) => !v);
-                    }}
-                  >
-                    {isEditingType ? (
-                      <div
-                        className="bg-[var(--bg-base)] rounded shadow-lg p-1"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <CustomSelect
-                          value={type}
-                          onChange={(val) => void handleTypeChange(val)}
-                          options={FORMAT_OPTIONS.filter(
-                            (o) => o.value !== 'all'
-                          )}
-                          className="w-32 py-1 px-2 text-xs"
-                        />
-                      </div>
-                    ) : (
-                      <div
-                        title={t('modifier-le-type')}
-                        className="group/type relative flex items-center"
-                      >
-                        <TypeBadge type={type} />
-                        {trackedItem && (
-                          <div className="absolute -top-1.5 -right-1.5 bg-[var(--bg-base)] text-[var(--text-main)] p-1 rounded-full shadow-md border border-[var(--border-color)] opacity-100 sm:opacity-0 sm:group-hover/type:opacity-100 transition-opacity">
-                            <Edit2 size={10} />
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {source === 'manual' && trackedItem && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditCoverUrl(String(cover || ''));
-                        setIsEditingCover(true);
-                      }}
-                      className="absolute top-2 right-2 bg-black/60 backdrop-blur-md text-white p-2 rounded-full opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity border border-white/20 hover:bg-black/80 shadow-lg"
-                      title={t('modifier-limage')}
-                    >
-                      <Edit2 size={16} />
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="text-center mb-6">
-            <h2 className="text-2xl sm:text-3xl font-black text-[var(--text-main)] mb-3 leading-tight tracking-tight">
-              {title}
-            </h2>
-
-            <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
-              {type !== 'book' && (
-                <span
-                  className={`text-[10px] uppercase tracking-widest font-black px-2.5 py-1 rounded-md ${statusColor}`}
-                >
-                  {prodStatusLabel}
-                </span>
-              )}
-
-              {(normalizedTotal || type !== 'book') && (
-                <span className="text-xs font-bold text-[var(--text-main)] bg-[var(--bg-base)] px-3 py-1 rounded-md flex items-center gap-1.5 border border-[var(--border-color)]">
-                  {normalizedTotal && trackedItem ? (
-                    <div
-                      className="w-fit"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <InlineEpisodeEdit
-                        item={{
-                          ...trackedItem,
-                          total_episodes: normalizedTotal,
-                        }}
-                        onSave={async (_, newTotal) => {
-                          setLocalData(
-                            (prev) =>
-                              ({
-                                ...prev,
-                                total_episodes: newTotal,
-                                totalEpisodes: newTotal,
-                              } as DetailItem)
-                          );
-                          if (trackedItem) {
-                            if (onLibraryUpdate) {
-                              onLibraryUpdate(trackedItem.id, {
-                                total_episodes: newTotal,
-                              });
-                            }
-                            const { error } = await supabase
-                              .from('user_media')
-                              .update({ total_episodes: newTotal })
-                              .match({ id: trackedItem.id });
-                            if (error) console.error(error.message);
-                          }
-                        }}
-                      />
-                    </div>
-                  ) : (
-                    <span className="font-mono">
-                      {normalizedTotal ?? '?'} {t('episodes_short')}
-                    </span>
-                  )}
-
-                  {type !== 'book' && trackedItem && (
-                    <InlineRuntimeEdit
-                      item={trackedItem}
-                      localRuntime={localData.runtime}
-                      onSave={async (newRuntime) => {
-                        setLocalData(
-                          (prev) =>
-                            ({ ...prev, runtime: newRuntime } as DetailItem)
-                        );
-                        if (trackedItem) {
-                          if (onLibraryUpdate) {
-                            onLibraryUpdate(trackedItem.id, {
-                              runtime: newRuntime,
-                            });
-                          }
-                          const { error } = await supabase
-                            .from('user_media')
-                            .update({ runtime: newRuntime })
-                            .match({ id: trackedItem.id });
-                          if (error) console.error(error.message);
-                        }
-                      }}
-                    />
-                  )}
-                </span>
-              )}
-
-              <span className="text-xs font-bold text-[var(--text-muted)] bg-[var(--bg-base)] px-3 py-1 rounded-md border border-[var(--border-color)]">
-                {year} • {source.toUpperCase()}
-              </span>
-            </div>
-
-            {localData.creator && (
-              <p className="text-sm font-bold text-[var(--primary)] mb-4">
-                {t('par')} {String(localData.creator)}
-              </p>
-            )}
-
-            {genres.length > 0 && (
-              <div className="flex flex-wrap justify-center gap-1.5 mb-4">
-                {genres.map((genre) => (
-                  <span
-                    key={String(genre)}
-                    className="text-[10px] uppercase tracking-wider bg-[var(--panel-bg-alt)] text-[var(--text-main)] border border-[var(--border-color)] px-3 py-1 rounded-full font-bold"
-                  >
-                    {String(genre)}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="flex flex-wrap justify-center gap-2 mb-2">
-              <button
-                type="button"
-                onClick={() =>
-                  window.open(
-                    `https://www.google.com/search?q=${encodeURIComponent(
-                      title + ' trailer'
-                    )}`,
-                    '_blank'
-                  )
-                }
-                className="flex items-center gap-1.5 text-xs font-bold bg-[var(--bg-base)] border border-[var(--border-color)] hover:border-[var(--primary)] hover:text-[var(--primary)] text-[var(--text-main)] px-3 py-2 rounded-lg transition-colors shadow-sm"
-              >
-                <PlayCircle size={14} /> {t('bande-annonce')}
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  window.open(
-                    `https://www.google.com/search?q=${encodeURIComponent(
-                      title + ' date de sortie'
-                    )}`,
-                    '_blank'
-                  )
-                }
-                className="flex items-center gap-1.5 text-xs font-bold bg-[var(--bg-base)] border border-[var(--border-color)] hover:border-[var(--primary)] hover:text-[var(--primary)] text-[var(--text-main)] px-3 py-2 rounded-lg transition-colors shadow-sm"
-              >
-                <CalendarIcon size={14} /> {t('date-de-sortie')}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleShare(localData)}
-                disabled={isSharing}
-                className={`flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg transition-colors shadow-sm border ${
-                  shareCopied
-                    ? 'border-emerald-500 text-emerald-500 bg-emerald-500/10'
-                    : shareError
-                    ? 'border-red-500 text-red-500 bg-red-500/10'
-                    : 'bg-[var(--bg-base)] border-[var(--border-color)] hover:border-[var(--primary)] text-[var(--text-main)] hover:text-[var(--primary)]'
-                }`}
-              >
-                {isSharing ? (
-                  <Loader2 size={14} className="animate-spin" />
-                ) : shareCopied ? (
-                  <Check size={14} />
-                ) : shareError ? (
-                  <X size={14} />
-                ) : (
-                  <Share size={14} />
-                )}
-                {shareCopied
-                  ? t('lien-copie')
-                  : shareError
-                  ? t('erreur')
-                  : isSharing
-                  ? t('creation')
-                  : t('partager')}
-              </button>
-            </div>
-
-            {(isLoadingProviders || streamingProviders.length > 0) && (
-              <div className="pt-3 flex items-center justify-center gap-2">
-                <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">
-                  {t('disponible-sur')}
-                </span>
-                {isLoadingProviders ? (
-                  <Loader2
-                    size={12}
-                    className="animate-spin text-[var(--text-muted)]"
-                  />
-                ) : (
-                  <div className="flex gap-2">
-                    {streamingProviders.map((prov, i) => (
-                      <a
-                        key={`${prov.name}-${i}`}
-                        href={prov.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title={prov.name}
-                        className="w-6 h-6 rounded-md overflow-hidden hover:scale-110 transition-transform shadow-sm border border-[var(--border-color)]"
-                      >
-                        {prov.icon ? (
-                          <img
-                            src={prov.icon}
-                            alt={prov.name}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-[var(--primary)] flex items-center justify-center text-white text-[8px] font-bold">
-                            {prov.name.substring(0, 2).toUpperCase()}
-                          </div>
-                        )}
-                      </a>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="mb-6 bg-[var(--bg-base)] p-4 rounded-xl border border-[var(--border-color)]">
-            <div
-              className={`text-sm text-[var(--text-muted)] leading-relaxed ${
-                !showFullDesc ? 'line-clamp-3' : ''
-              }`}
-            >
-              {description}
-            </div>
-            {description.length > 150 && (
-              <button
-                type="button"
-                onClick={() => setShowFullDesc((v) => !v)}
-                className="text-xs font-bold text-[var(--primary)] hover:text-[var(--primary-hover)] mt-2 transition-colors"
-              >
-                {showFullDesc ? t('voir-moins') : t('voir-plus')}
-              </button>
-            )}
-          </div>
-
-          {actionError && (
-            <div className="mb-4 p-3 bg-red-500/10 text-red-500 text-xs font-bold rounded-xl border border-red-500/30">
-              {actionError}
-            </div>
-          )}
-
-          {trackedItem && (
-            <div className="space-y-4 pt-4 border-t border-[var(--border-color)]">
-              <div className="flex gap-2 items-center pt-2">
-                <div className="flex-1 flex items-center gap-2">
-                  {isEditingLink ? (
-                    <div className="relative flex-1 flex items-center">
-                      <LinkIcon
-                        className="absolute left-3 text-[var(--text-muted)]"
-                        size={16}
-                      />
-                      <input
-                        autoFocus
-                        type="text"
-                        placeholder="https://example.com/serie"
-                        value={String(customLink)}
-                        onChange={(e) => setCustomLink(e.target.value)}
-                        onBlur={() => {
-                          setIsEditingLink(false);
-                          void saveExtras();
-                        }}
-                        className="w-full bg-[var(--bg-base)] border border-[var(--primary)] text-[var(--text-main)] text-sm rounded-xl py-3 pl-10 pr-4 focus:outline-none transition-all placeholder:text-[var(--primary)]/50 font-medium"
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') e.currentTarget.blur();
-                        }}
-                      />
-                    </div>
-                  ) : (
-                    <div className="flex-1 flex items-center gap-2">
-                      {customLink ? (
-                        <a
-                          href={
-                            customLink.startsWith('http')
-                              ? customLink
-                              : `https://${customLink}`
-                          }
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-sm font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-[var(--shadow-color)]"
-                        >
-                          <ExternalLink size={16} /> {t('ouvrir-le-lien')}
-                        </a>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setIsEditingLink(true)}
-                          className="flex-1 flex items-center justify-center gap-2 bg-[var(--panel-bg-alt)] border border-[var(--border-color)] hover:border-[var(--primary)] text-[var(--text-muted)] hover:text-[var(--text-main)] text-sm font-bold py-3 px-4 rounded-xl transition-all"
-                        >
-                          <Plus size={16} /> {t('ajouter-un-lien')}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setIsEditingLink(true)}
-                        className="p-3 bg-[var(--panel-bg-alt)] border border-[var(--border-color)] hover:border-[var(--primary)] text-[var(--text-muted)] hover:text-[var(--primary)] rounded-xl transition-colors"
-                        title={t('modifier-le-lien')}
-                      >
-                        <Edit2 size={18} />
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowReminder((v) => !v)}
-                  className={`p-3 rounded-xl border transition-colors flex items-center justify-center shrink-0 ${
-                    showReminder ||
-                    reminderDays.length > 0 ||
-                    reminderExactDate
-                      ? 'bg-amber-500/20 border-amber-500/50 text-amber-500'
-                      : 'bg-[var(--panel-bg-alt)] border-[var(--border-color)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
-                  }`}
-                  title={t('configurer-un-rappel')}
-                >
-                  <Bell size={20} />
-                </button>
-              </div>
-
-              {showReminder && (
-                <div className="bg-amber-500/5 border border-amber-500/20 p-4 rounded-xl animate-in fade-in zoom-in-95 duration-200">
-                  <div className="flex items-center justify-between mb-4">
-                    <p className="text-xs font-bold text-amber-500 flex items-center gap-1.5">
-                      <BellRing size={14} /> {t('configurer-un-rappel-push')}
-                    </p>
-                    <div className="flex bg-[var(--bg-base)] border border-[var(--border-color)] rounded-lg p-0.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReminderType('weekly');
-                          void saveExtras({ type: 'weekly' });
-                        }}
-                        className={`text-[10px] font-bold px-3 py-1.5 rounded-md transition-colors ${
-                          reminderType === 'weekly'
-                            ? 'bg-amber-500 text-white shadow-sm'
-                            : 'text-[var(--text-muted)]'
-                        }`}
-                      >
-                        {t('hebdomadaire')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReminderType('exact');
-                          void saveExtras({ type: 'exact' });
-                        }}
-                        className={`text-[10px] font-bold px-3 py-1.5 rounded-md transition-colors ${
-                          reminderType === 'exact'
-                            ? 'bg-amber-500 text-white shadow-sm'
-                            : 'text-[var(--text-muted)]'
-                        }`}
-                      >
-                        {t('date-precise')}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col gap-4">
-                    {reminderType === 'weekly' ? (
-                      <>
-                        <div className="flex justify-between items-center gap-2 w-full">
-                          {WEEK_DAYS.map((day, idx) => {
-                            const isSelected = reminderDays.includes(day.value);
-                            return (
-                              <button
-                                key={`${day.value}-${idx}`}
-                                type="button"
-                                onClick={() => {
-                                  const newDays = isSelected
-                                    ? reminderDays.filter(
-                                        (d) => d !== day.value
-                                      )
-                                    : [...reminderDays, day.value];
-                                  setReminderDays(newDays);
-                                  void saveExtras({ days: newDays });
-                                }}
-                                className={`w-9 h-9 shrink-0 rounded-full text-xs font-bold flex items-center justify-center transition-all border ${
-                                  isSelected
-                                    ? 'bg-amber-500 border-amber-500 text-white shadow-md scale-110'
-                                    : 'bg-[var(--bg-base)] border-[var(--border-color)] text-[var(--text-muted)] hover:border-amber-500/50'
-                                }`}
-                              >
-                                {t(day.labelKey)}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <div className="flex gap-2">
-                          <div className="flex-1">
-                            <CustomSelect
-                              value={reminderFreq}
-                              onChange={(val) => {
-                                setReminderFreq(val);
-                                void saveExtras({ freq: val });
-                              }}
-                              options={[...FREQUENCY_OPTIONS]}
-                              placement="top"
-                              className="bg-[var(--bg-base)] border-[var(--border-color)] text-[var(--text-main)] focus:border-amber-500"
-                            />
-                          </div>
-                          <div className="relative shrink-0 w-28">
-                            <Clock
-                              size={16}
-                              className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-                            />
-                            <input
-                              type="time"
-                              value={reminderTime}
-                              onChange={(e) => setReminderTime(e.target.value)}
-                              onBlur={() => void saveExtras()}
-                              className="w-full bg-[var(--bg-base)] border border-[var(--border-color)] text-[var(--text-main)] text-sm font-bold rounded-xl py-3 pl-10 pr-2 outline-none focus:border-amber-500 transition-colors"
-                            />
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="flex gap-2">
-                        <div className="relative flex-1">
-                          <CalendarIcon
-                            size={16}
-                            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-                          />
-                          <input
-                            type="date"
-                            value={reminderExactDate}
-                            onChange={(e) =>
-                              setReminderExactDate(e.target.value)
-                            }
-                            onBlur={() => void saveExtras()}
-                            className="w-full bg-[var(--bg-base)] border border-[var(--border-color)] text-[var(--text-main)] text-sm font-bold rounded-xl py-3 pl-10 pr-2 outline-none focus:border-amber-500 transition-colors"
-                          />
-                        </div>
-                        <div className="relative shrink-0 w-28">
-                          <Clock
-                            size={16}
-                            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-                          />
-                          <input
-                            type="time"
-                            value={reminderTime}
-                            onChange={(e) => setReminderTime(e.target.value)}
-                            onBlur={() => void saveExtras()}
-                            className="w-full bg-[var(--bg-base)] border border-[var(--border-color)] text-[var(--text-main)] text-sm font-bold rounded-xl py-3 pl-10 pr-2 outline-none focus:border-amber-500 transition-colors"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {(reminderDays.length > 0 || reminderExactDate) && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          setReminderDays([]);
-                          setReminderExactDate('');
-                          const { error } = await supabase
-                            .from('user_media')
-                            .update({
-                              reminder_day: null,
-                              reminder_time: null,
-                            })
-                            .match({ id: trackedItem.id });
-                          if (error) console.error(error.message);
-                          if (onLibraryUpdate) {
-                            onLibraryUpdate(trackedItem.id, {
-                              reminder_day: null,
-                              reminder_time: null,
-                            });
-                          }
-                          setShowReminder(false);
-                        }}
-                        className="mt-2 text-[10px] font-bold text-[var(--text-muted)] hover:text-red-500 uppercase tracking-wider flex justify-center items-center gap-1 transition-colors"
-                      >
-                        <BellOff size={12} /> {t('desactiver-ce-rappel')}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {trackedItem.status === 'completed' ||
-              (trackedItem.rewatch_count &&
-                trackedItem.rewatch_count > 0) ? (
-                <div className="pt-4 border-t border-[var(--border-color)]">
-                  <p className="text-xs text-[var(--text-muted)] font-bold uppercase tracking-wider mb-2">
-                    {t('progression')}
-                  </p>
-                  <div className="flex items-center gap-3 bg-indigo-500/10 border border-indigo-500/20 p-3 rounded-xl">
-                    <div className="flex-1 flex items-center gap-2">
-                      <Clock size={16} className="text-indigo-500" />
-                      <span className="text-sm font-bold text-[var(--text-main)]">
-                        {t('reprendre')}
-                      </span>
-                      <input
-                        type="number"
-                        min="0"
-                        className="w-12 bg-[var(--bg-base)] text-xs text-[var(--text-main)] border border-indigo-500/50 rounded px-1 outline-none text-center py-1 font-mono"
-                        value={trackedItem.rewatch_count || 0}
-                        onChange={async (e) => {
-                          const val = parseInt(e.target.value, 10) || 0;
-                          if (onLibraryUpdate) {
-                            onLibraryUpdate(trackedItem.id, {
-                              rewatch_count: val,
-                            });
-                          }
-                          const { error } = await supabase
-                            .from('user_media')
-                            .update({ rewatch_count: val })
-                            .match({ id: trackedItem.id });
-                          if (error) console.error(error.message);
-                        }}
-                      />
-                      <span className="text-sm font-bold text-[var(--text-main)]">
-                        x
-                      </span>
-                    </div>
-                    {trackedItem.status === 'completed' && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const currentCount = trackedItem.rewatch_count || 0;
-                          const updates: Partial<LibraryItem> = {
-                            status: 'watching',
-                            progress: 0,
-                            rewatch_count: currentCount + 1,
-                            updated_at: new Date().toISOString(),
-                          };
-                          if (onLibraryUpdate) {
-                            onLibraryUpdate(trackedItem.id, updates);
-                          }
-                          const { error } = await supabase
-                            .from('user_media')
-                            .update(updates)
-                            .match({ id: trackedItem.id });
-                          if (error) console.error(error.message);
-                        }}
-                        className="text-xs font-bold bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1.5 rounded-lg transition-colors shadow-md"
-                      >
-                        {t('reprendre')}
-                      </button>
-                    )}
-                  </div>
-                </div>
+        <div className="md:hidden flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+          <div className="flex gap-3.5 px-4 pt-2 pb-4">
+            {renderPoster('mobile')}
+            <div className="flex-1 min-w-0">
+              {renderBadge()}
+              {renderTitle('mobile')}
+              {renderAuthor() ? (
+                <div className="mt-1.5">{renderAuthor()}</div>
               ) : null}
 
-              <div className="pt-2">
-                <div className="pt-4">
-                  <p className="text-xs text-[var(--text-muted)] font-bold uppercase tracking-wider mb-2">
-                    {t('tags-listes-personnalisees')}
-                  </p>
-                  <TagEditor
-                    currentTags={tags}
-                    allTags={allUserTags}
-                    onTagsChange={async (newTags) => {
-                      setTags(newTags);
-                      if (trackedItem) {
-                        if (onLibraryUpdate) {
-                          onLibraryUpdate(trackedItem.id, { tags: newTags });
-                        }
-                        const { error } = await supabase
-                          .from('user_media')
-                          .update({ tags: newTags })
-                          .match({ id: trackedItem.id });
-                        if (error) console.error(error.message);
-                      }
-                    }}
-                  />
+              <div className="flex gap-3 pt-2">
+                {renderActionButtons('column')}
+                <div className="w-px bg-[var(--card-border)] self-stretch shrink-0" />
+                <div className="flex-1 min-w-0 space-y-2">
+                  {renderGenres()}
+                  {renderProviders()}
                 </div>
               </div>
+            </div>
+          </div>
 
-              <div className="pt-4">
-                <div className="flex justify-between items-end mb-2 px-1">
-                  <p className="text-xs text-[var(--text-muted)] font-bold uppercase tracking-wider">
-                    {t('bloc-note')}
-                  </p>
-                  <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider h-4 transition-opacity duration-300">
-                    {syncStatus === 'syncing' && (
-                      <>
-                        <Loader2
-                          size={12}
-                          className="animate-spin text-[var(--primary)]"
-                        />
-                        <span className="text-[var(--primary)]">
-                          {t('enregistrement')}
-                        </span>
-                      </>
-                    )}
-                    {syncStatus === 'synced' && (
-                      <>
-                        <Check size={12} className="text-emerald-500" />
-                        <span className="text-emerald-500">
-                          {t('sauvegarde')}
-                        </span>
-                      </>
-                    )}
-                  </div>
+          <div className="px-4 pb-3">{renderMetaLine()}</div>
+
+          <div className="px-4 pb-4">{renderDescription()}</div>
+
+          {trackedItem && (
+            <div className="px-4 pb-4 space-y-4">
+              {renderLinkBlock(trackedItem)}
+              {renderTagsBlock(trackedItem)}
+              {renderNotesBlock()}
+              {actionError && (
+                <div className="p-2.5 bg-rose-500/10 text-rose-400 text-[11px] font-bold rounded-xl border border-rose-500/30">
+                  {actionError}
                 </div>
-                <textarea
-                  placeholder={t('bloc-note-enregistre-automatiquement')}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-full bg-[var(--bg-base)] border border-[var(--border-color)] text-[var(--text-main)] text-sm rounded-xl p-4 min-h-[120px] focus:outline-none focus:border-[var(--primary)] transition-all resize-y placeholder:text-[var(--text-muted)] font-medium custom-scrollbar"
-                />
-              </div>
+              )}
             </div>
           )}
         </div>
 
-        <div className="shrink-0 p-4 sm:p-6 bg-[var(--panel-bg)]/95 backdrop-blur-xl border-t border-[var(--border-color)] z-20 rounded-b-3xl">
-          {!trackedItem ? (
-            <div className="space-y-3">
-              <p className="text-xs text-[var(--text-muted)] font-bold uppercase tracking-wider text-center">
-                {t('ajouter-a-ma-liste')}
-              </p>
-              {isActing ? (
-                <div className="flex justify-center p-2">
-                  <Loader2 className="animate-spin text-[var(--primary)]" />
-                </div>
-              ) : (
-                <CustomSelect
-                  placement="top"
-                  value=""
-                  onChange={(val) => void handleAddOrUpdate(val)}
-                  options={STATUS_OPTIONS}
-                  className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] !text-white border border-transparent shadow-lg shadow-[var(--shadow-color)] text-center justify-center"
-                />
-              )}
+        <div className="hidden md:flex flex-1 min-h-0 overflow-hidden">
+          <div
+            className={`${
+              isTracked ? 'w-[260px]' : 'w-[192px]'
+            } shrink-0 p-6 md:sticky md:top-0 self-start max-h-full overflow-y-auto custom-scrollbar`}
+          >
+            {renderPoster(isTracked ? 'desktop-tracked' : 'desktop-preview')}
+
+            <div className="mt-4 space-y-3">
+              {renderMetaLine()}
+              {renderActionButtons('row')}
+              {renderProviders()}
             </div>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {(trackedItem.status === 'watching' ||
-                trackedItem.status === 'on_hold') && (
-                <div className="flex items-center gap-3 w-full animate-in fade-in slide-in-from-bottom-2">
-                  <span className="text-xs font-mono font-bold text-[var(--text-muted)] w-10 text-right shrink-0">
-                    {trackedItem.progress}/
-                    {trackedItem.total_episodes || '?'}
-                  </span>
-                  <div className="flex-1 h-2 bg-[var(--bg-base)] rounded-full overflow-hidden border border-[var(--border-color)]">
-                    <div
-                      className="h-full bg-[var(--primary)] rounded-full transition-all duration-300"
-                      style={{
-                        width: `${
-                          trackedItem.total_episodes
-                            ? Math.min(
-                                100,
-                                (trackedItem.progress /
-                                  trackedItem.total_episodes) *
-                                  100
-                              )
-                            : 0
-                        }%`,
-                      }}
-                    />
-                  </div>
-                  <div className="flex gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const newProgress = Math.max(
-                          0,
-                          trackedItem.progress - 1
-                        );
-                        const updates = {
-                          progress: newProgress,
-                          updated_at: new Date().toISOString(),
-                        };
-                        if (onLibraryUpdate) {
-                          onLibraryUpdate(trackedItem.id, updates);
-                        }
-                        const { error } = await supabase
-                          .from('user_media')
-                          .update(updates)
-                          .match({ id: trackedItem.id });
-                        if (error) console.error(error.message);
-                      }}
-                      disabled={trackedItem.progress <= 0}
-                      className="w-10 h-10 flex items-center justify-center bg-[var(--panel-bg-alt)] hover:bg-[var(--border-color)] border border-[var(--border-color)] rounded-xl text-[var(--text-muted)] hover:text-[var(--text-main)] disabled:opacity-50 transition-colors"
-                    >
-                      <Minus size={18} strokeWidth={3} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const newProgress = trackedItem.progress + 1;
-                        if (
-                          trackedItem.total_episodes &&
-                          newProgress > trackedItem.total_episodes
-                        ) {
-                          return;
-                        }
+          </div>
 
-                        const updates: Partial<LibraryItem> = {
-                          progress: newProgress,
-                          updated_at: new Date().toISOString(),
-                        };
+          <div
+            aria-hidden="true"
+            className="w-px bg-[var(--card-border)] shrink-0"
+          />
 
-                        if (
-                          trackedItem.total_episodes &&
-                          newProgress === trackedItem.total_episodes
-                        ) {
-                          updates.status = 'completed';
-                        }
-
-                        if (onLibraryUpdate) {
-                          onLibraryUpdate(trackedItem.id, updates);
-                        }
-                        const { error } = await supabase
-                          .from('user_media')
-                          .update(updates)
-                          .match({ id: trackedItem.id });
-                        if (error) console.error(error.message);
-                      }}
-                      disabled={
-                        trackedItem.total_episodes !== null &&
-                        trackedItem.progress >= trackedItem.total_episodes
-                      }
-                      className="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white rounded-xl shadow-md shadow-[var(--shadow-color)] disabled:opacity-50 transition-transform active:scale-95"
-                    >
-                      <Plus size={20} strokeWidth={3} />
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex w-full items-center h-12 relative">
-                <div
-                  className={`flex gap-2 h-full transition-all duration-300 ease-in-out ${
-                    showDeleteConfirm
-                      ? 'w-0 opacity-0 pointer-events-none overflow-hidden'
-                      : 'w-full opacity-100 pr-14'
-                  }`}
-                >
-                  <div className="flex-1 min-w-[100px] h-full">
-                    <CustomSelect
-                      placement="top"
-                      value={String(trackedItem.status)}
-                      onChange={(val) => void handleAddOrUpdate(val)}
-                      options={STATUS_OPTIONS.filter((o) => o.value !== '')}
-                      className="bg-[var(--panel-bg-alt)] border border-[var(--border-color)] h-full"
-                    />
-                  </div>
-                  <Button
-                    variant="ghost"
-                    className={`!p-3 shrink-0 rounded-xl h-full border ${
-                      trackedItem.rating !== null
-                        ? 'border-amber-500 bg-amber-500/10 text-amber-500'
-                        : 'border-[var(--border-color)] bg-[var(--panel-bg-alt)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
-                    }`}
-                    onClick={
-                      trackedItem.rating !== null
-                        ? () => void handleRemoveFromRanking()
-                        : () => void handleAddToRanking()
-                    }
-                    title={
-                      trackedItem.rating !== null
-                        ? t('retirer-du-classement')
-                        : t('ajouter-au-classement')
-                    }
-                  >
-                    <Trophy
-                      size={20}
-                      className={
-                        trackedItem.rating !== null
-                          ? 'fill-amber-500 text-amber-500'
-                          : ''
-                      }
-                    />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className={`!p-3 shrink-0 rounded-xl h-full border ${
-                      trackedItem.is_favorite
-                        ? 'border-rose-500 bg-rose-500/10 text-rose-500'
-                        : 'border-[var(--border-color)] bg-[var(--panel-bg-alt)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
-                    }`}
-                    onClick={() => void toggleFavoriteModal()}
-                    title={t('favori')}
-                  >
-                    <Heart
-                      size={20}
-                      className={
-                        trackedItem.is_favorite
-                          ? 'fill-rose-500 text-rose-500'
-                          : ''
-                      }
-                    />
-                  </Button>
-                </div>
-
-                <div
-                  className={`absolute top-0 bottom-0 right-0 h-full bg-red-500/10 border border-red-500/30 rounded-xl transition-all duration-300 ease-in-out overflow-hidden ${
-                    showDeleteConfirm ? 'w-full' : 'w-12'
-                  }`}
-                >
-                  <div
-                    className={`absolute inset-0 flex items-center justify-between px-4 transition-opacity duration-300 whitespace-nowrap ${
-                      showDeleteConfirm
-                        ? 'opacity-100 delay-100'
-                        : 'opacity-0 pointer-events-none'
-                    }`}
-                  >
-                    <span className="text-sm font-bold text-red-500">
-                      {t('etes-vous-sur')}
-                    </span>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowDeleteConfirm(false)}
-                        className="px-3 py-1.5 bg-[var(--panel-bg-alt)] border border-[var(--border-color)] text-[var(--text-main)] text-xs font-bold rounded-lg transition-colors hover:bg-[var(--border-color)]"
-                      >
-                        {t('non')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowDeleteConfirm(false);
-                          void handleRemove();
-                        }}
-                        className="px-3 py-1.5 bg-red-500 text-white text-xs font-bold rounded-lg shadow-md hover:bg-red-600 transition-transform active:scale-95"
-                      >
-                        {t('oui')}
-                      </button>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowDeleteConfirm(true)}
-                    className={`absolute inset-0 w-full h-full flex items-center justify-center text-red-500 hover:bg-red-500/20 transition-opacity duration-200 ${
-                      showDeleteConfirm
-                        ? 'opacity-0 pointer-events-none'
-                        : 'opacity-100 delay-100'
-                    }`}
-                    title={t('supprimer-de-la-liste')}
-                  >
-                    <Trash2 size={20} />
-                  </button>
-                </div>
-              </div>
+          <div className="flex-1 min-w-0 p-6 overflow-y-auto custom-scrollbar space-y-4">
+            <div>
+              {renderBadge()}
+              {renderTitle('desktop')}
+              {renderAuthor() ? (
+                <div className="mt-1.5">{renderAuthor()}</div>
+              ) : null}
+              {genres.length > 0 ? (
+                <div className="mt-2.5">{renderGenres()}</div>
+              ) : null}
             </div>
-          )}
+
+            {renderDescription()}
+
+            {trackedItem && (
+              <>
+                {renderLinkBlock(trackedItem)}
+                {renderTagsBlock(trackedItem)}
+                {renderNotesBlock()}
+                {actionError && (
+                  <div className="p-2.5 bg-rose-500/10 text-rose-400 text-[11px] font-bold rounded-xl border border-rose-500/30">
+                    {actionError}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </div>
+
+        <div className="md:hidden">{renderFooter('mobile')}</div>
+        <div className="hidden md:block">{renderFooter('desktop')}</div>
       </div>
     </div>
   );

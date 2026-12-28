@@ -52,12 +52,12 @@ export const TagEditor = ({
           {currentTags.map((tag) => (
             <span
               key={tag}
-              className="flex items-center gap-1 bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20 px-2 py-1 rounded-md text-xs font-bold"
+              className="flex items-center gap-1.5 bg-[var(--glass-bg)] border border-[var(--card-border)] text-[var(--text-main)] px-2.5 py-1 rounded-none text-xs font-medium normal-case not-italic"
             >
               {tag}
               <X
                 size={12}
-                className="cursor-pointer hover:text-red-500"
+                className="cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"
                 onClick={() => removeTag(tag)}
               />
             </span>
@@ -83,22 +83,21 @@ export const TagEditor = ({
               addTag(inputValue);
             }
           }}
-          className="w-full bg-[var(--bg-base)] border border-[var(--border-color)] text-[var(--text-main)] text-sm rounded-xl px-4 py-2 focus:outline-none focus:border-[var(--primary)] transition-all placeholder:text-[var(--text-muted)]"
+          className="w-full h-11 min-h-[44px] bg-[var(--glass-bg)] border border-[var(--card-border)] text-[var(--text-main)] text-sm font-medium rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-[var(--primary)]/60 transition-colors placeholder:text-[var(--text-muted)]"
         />
 
         {showDropdown && (inputValue || availableTags.length > 0) && (
           <div
-            className="absolute z-50 left-0 right-0 top-full mt-1 bg-[var(--panel-bg)] border border-[var(--border-color)] rounded-xl shadow-2xl overflow-hidden max-h-40 overflow-y-auto custom-scrollbar"
+            className="absolute z-50 left-0 right-0 top-full mt-1.5 bg-[var(--panel-bg)] border border-[var(--card-border)] rounded-xl shadow-[0_8px_24px_var(--shadow-color)] overflow-hidden max-h-44 overflow-y-auto custom-scrollbar"
             onMouseDown={(e) => e.preventDefault()}
           >
             {canCreateTag && (
               <button
                 type="button"
-                className="w-full text-left px-4 py-2 text-sm text-[var(--primary)] hover:bg-[var(--primary)]/10 cursor-pointer font-bold border-b border-[var(--border-color)]"
+                className="w-full text-left px-3.5 py-2.5 text-xs text-[var(--primary-text)] hover:bg-[var(--glass-bg)] cursor-pointer font-semibold border-b border-[var(--card-border)] flex items-center gap-1.5"
                 onClick={() => addTag(inputValue)}
               >
-                <Plus size={14} className="inline mr-1" /> {t('creer-le-tag')}:{' '}
-                {trimmedInput}
+                <Plus size={12} /> {t('creer-le-tag')}: {trimmedInput}
               </button>
             )}
 
@@ -106,7 +105,7 @@ export const TagEditor = ({
               <button
                 key={tag}
                 type="button"
-                className="w-full text-left px-4 py-2 text-sm text-[var(--text-main)] hover:bg-[var(--border-color)] cursor-pointer"
+                className="w-full text-left px-3.5 py-2.5 text-xs text-[var(--text-main)] hover:bg-[var(--glass-bg)] cursor-pointer transition-colors"
                 onClick={() => addTag(tag)}
               >
                 {tag}

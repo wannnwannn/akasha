@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import { supabase } from './lib/supabase';
@@ -10,19 +10,18 @@ import i18n from './locales/i18n';
 import { useTheme } from './hooks/useTheme';
 import { useLibrary } from './hooks/useLibrary';
 import { useFilters } from './hooks/useFilters';
-import { Navbar } from './components/layout/Navbar';
+import { Navbar, MobileBottomNav } from './components/layout/Navbar';
 import type { MainTab } from './components/layout/Navbar';
 import { AuthScreen } from './components/features/AuthScreen';
 import { DashboardScreen } from './components/screens/DashboardScreen';
 import { DiscoverySearch } from './components/features/DiscoverySearch';
 import { ProfileScreen } from './components/features/ProfileScreen';
-import { RankingScreen } from './components/features/RankingScreen';
 import { DetailModal } from './components/modals/DetailModal';
 import { PersistentPlayer } from './components/features/PersistentPlayer';
 import { AkashaWrapped } from './components/features/AkashaWrapped';
 import { SharedMediaScreen } from './components/screens/SharedMediaScreen';
 
-const MAIN_TABS: MainTab[] = ['dashboard', 'search', 'ranking', 'profile'];
+const MAIN_TABS: MainTab[] = ['dashboard', 'search', 'profile'];
 
 export default function App() {
   const { t } = useTranslation();
@@ -36,6 +35,7 @@ export default function App() {
 
   const [currentTab, setCurrentTab] = useState<MainTab>('dashboard');
   const [pageDirection, setPageDirection] = useState<'left' | 'right'>('right');
+  const [isScrolled, setIsScrolled] = useState(false);
 
   const [wrappedYear, setWrappedYear] = useState<number | null>(null);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
@@ -47,6 +47,8 @@ export default function App() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const tabHistoryPushed = useRef(false);
 
   const {
     userLibrary,
@@ -71,8 +73,9 @@ export default function App() {
     setRankingTagFilter,
     allUserTags,
     tabsRef,
-    indicatorStyle,
     filteredLibrary,
+    dashboardViewMode,
+    setDashboardViewMode,
   } = useFilters(userLibrary);
 
   const handleSetLang = useCallback((nextLang: Lang) => {
@@ -97,9 +100,45 @@ export default function App() {
       const newIdx = MAIN_TABS.indexOf(newTab);
       setPageDirection(newIdx > currIdx ? 'right' : 'left');
       setCurrentTab(newTab);
+      try {
+        window.history.pushState(
+          { ...(window.history.state || {}), akashaTab: newTab },
+          ''
+        );
+        tabHistoryPushed.current = true;
+      } catch {
+        // ignore
+      }
     },
     [currentTab]
   );
+
+  // Retour Android / geste : revenir à l'onglet précédent sans quitter le site
+  useEffect(() => {
+    const onPopState = (e: PopStateEvent) => {
+    const state = e.state as { akashaTab?: MainTab; akashaModal?: boolean } | null;
+    if (state?.akashaModal) return;
+    if (state?.akashaTab && MAIN_TABS.includes(state.akashaTab)) {
+      setCurrentTab(state.akashaTab);
+      return;
+    }
+    if (tabHistoryPushed.current) {
+      setCurrentTab('dashboard');
+      tabHistoryPushed.current = false;
+    }
+  };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setIsScrolled(window.scrollY > 16);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -201,6 +240,10 @@ export default function App() {
     );
   }, [selectedMedia, userLibrary]);
 
+  const handleSelectMedia = useCallback((media: DetailItem) => {
+    setSelectedMedia(media);
+  }, []);
+
   const handleSWRUpdate = useCallback(
     (id: string, updates: Partial<LibraryItem>) => {
       void safeUpdate(id, updates);
@@ -247,10 +290,13 @@ export default function App() {
       <div
         className={`${theme} min-h-screen bg-[var(--bg-base)] flex items-center justify-center`}
       >
-        <Loader2 className="animate-spin text-[var(--primary)]" size={40} />
+        <Loader2 className="animate-spin text-[var(--primary)]" size={32} />
       </div>
     );
   }
+
+  const hasActivePlayer =
+    currentTab !== 'profile' && Boolean(activePlayerItem);
 
   return (
     <LangContext.Provider value={{ lang, setLang: handleSetLang, t }}>
@@ -272,17 +318,30 @@ export default function App() {
         )
       ) : (
         <div
-          className={`${theme} min-h-screen bg-[var(--bg-base)] text-[var(--text-main)] font-sans pb-28 sm:pb-12 flex flex-col relative transition-colors duration-300`}
+          className={`${theme} min-h-screen bg-[var(--bg-base)] text-[var(--text-main)] font-sans flex flex-col relative overflow-x-clip transition-colors duration-300 ${
+            hasActivePlayer
+              ? 'pb-[calc(10.5rem+env(safe-area-inset-bottom))] md:pb-24'
+              : 'pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-16'
+          }`}
         >
+          {currentTab === 'search' && (
+            <div aria-hidden="true" className="akasha-aurora-container">
+              <div className="akasha-aurora-ribbon akasha-aurora-ribbon-1" />
+              <div className="akasha-aurora-ribbon akasha-aurora-ribbon-2" />
+              <div className="akasha-aurora-ribbon akasha-aurora-ribbon-3" />
+            </div>
+          )}
+
           <Navbar
             currentTab={currentTab}
             onChangeTab={changeTab}
             theme={theme}
             onToggleTheme={toggleTheme}
             onToggleLang={handleToggleLang}
+            isScrolled={isScrolled}
           />
 
-          <main className="max-w-7xl mx-auto px-4 py-6 sm:pt-28 flex-grow w-full">
+          <main className="relative z-10 flex-grow w-full bg-transparent">
             <div
               key={currentTab}
               className={`w-full ${
@@ -302,25 +361,31 @@ export default function App() {
                   setFormatFilter={setFormatFilter}
                   tagFilter={tagFilter}
                   setTagFilter={setTagFilter}
+                  rankingTagFilter={rankingTagFilter}
+                  setRankingTagFilter={setRankingTagFilter}
                   allUserTags={allUserTags}
                   tabsRef={tabsRef}
-                  indicatorStyle={indicatorStyle}
                   filteredLibrary={filteredLibrary}
+                  dashboardViewMode={dashboardViewMode}
                   updateProgress={handleUpdateProgress}
                   onLibraryUpdate={handleSWRUpdate}
-                  setSelectedMedia={(m) => setSelectedMedia(m)}
+                  setSelectedMedia={handleSelectMedia}
                   onToggleFavorite={handleToggleFavoriteProp}
+                  isScrolled={isScrolled}
                 />
               )}
 
               {currentTab === 'search' && (
-                <DiscoverySearch
-                  user={user}
-                  fetchLibrary={fetchLibrary}
-                  userLibrary={userLibrary}
-                  setSelectedMedia={(m) => setSelectedMedia(m)}
-                  onToggleFavorite={handleToggleFavoriteProp}
-                />
+                <div className="md:pt-[var(--navbar-height)]">
+                  <DiscoverySearch
+                    user={user}
+                    fetchLibrary={fetchLibrary}
+                    userLibrary={userLibrary}
+                    setSelectedMedia={handleSelectMedia}
+                    onToggleFavorite={handleToggleFavoriteProp}
+                    isScrolled={isScrolled}
+                  />
+                </div>
               )}
 
               {currentTab === 'profile' && (
@@ -331,33 +396,46 @@ export default function App() {
                   onDelete={() => setShowDeleteConfirm(true)}
                   theme={theme}
                   toggleTheme={toggleTheme}
-                  onOpenRanking={() => changeTab('ranking')}
+                  onOpenRanking={() => {
+                    changeTab('dashboard');
+                    changeFilter('ranking');
+                  }}
                   fetchLibrary={fetchLibrary}
                   onOpenWrapped={(year) => setWrappedYear(year)}
-                />
-              )}
-
-              {currentTab === 'ranking' && (
-                <RankingScreen
-                  items={userLibrary}
-                  onUpdate={handleSWRUpdate}
-                  onSelect={(m) => setSelectedMedia(m)}
-                  allUserTags={allUserTags}
-                  rankingTagFilter={rankingTagFilter}
-                  setRankingTagFilter={setRankingTagFilter}
+                  dashboardViewMode={dashboardViewMode}
+                  onChangeDashboardView={setDashboardViewMode}
                 />
               )}
             </div>
           </main>
 
-          {currentTab !== 'profile' &&
-            currentTab !== 'ranking' &&
-            activePlayerItem && (
+          {currentTab !== 'profile' && activePlayerItem && (
+            <div className="hidden md:block">
               <PersistentPlayer
                 item={activePlayerItem}
                 onUpdate={handleUpdateProgress}
+                variant="floating"
               />
+            </div>
+          )}
+
+          <div className="md:hidden fixed bottom-0 inset-x-0 z-40 pointer-events-none flex flex-col items-center gap-3 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+            {currentTab !== 'profile' && activePlayerItem && (
+              <div className="pointer-events-auto w-full max-w-md">
+                <PersistentPlayer
+                  item={activePlayerItem}
+                  onUpdate={handleUpdateProgress}
+                  variant="dock"
+                />
+              </div>
             )}
+            <div className="pointer-events-auto">
+              <MobileBottomNav
+                currentTab={currentTab}
+                onChangeTab={changeTab}
+              />
+            </div>
+          </div>
 
           {selectedMedia && (
             <DetailModal
@@ -381,30 +459,32 @@ export default function App() {
 
           {showDeleteConfirm && (
             <div
-              className="fixed inset-0 z-50 flex items-center justify-center p-4 mobile-blur-fix"
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--bg-base)]/80 backdrop-blur-md"
               onClick={() => {
                 if (!isDeleting) setShowDeleteConfirm(false);
               }}
             >
               <div
-                className="bg-[var(--panel-bg)] border border-[var(--border-color)] rounded-2xl max-w-sm w-full p-6 shadow-2xl"
+                className="bg-[var(--panel-bg)] border border-[var(--border-color)] rounded-xl max-w-sm w-full p-6 shadow-[0_8px_24px_var(--shadow-color)] animate-modal"
                 onClick={(e) => e.stopPropagation()}
               >
-                <h3 className="text-lg font-black text-[var(--text-main)] mb-2">
+                <h3 className="text-base font-black text-[var(--text-main)] mb-2">
                   {t('profile.actions.delete')}
                 </h3>
-                <p className="text-sm text-[var(--text-muted)] mb-4">
+                <p className="text-xs text-[var(--text-muted)] mb-4 leading-relaxed">
                   {t('attention-cette-action-detruira-toutes-vos-donnees')}
                 </p>
                 {deleteError && (
-                  <p className="text-xs text-red-500 mb-3">{deleteError}</p>
+                  <p className="text-xs text-[var(--danger)] mb-3">
+                    {deleteError}
+                  </p>
                 )}
                 <div className="flex gap-2 justify-end">
                   <button
                     type="button"
                     disabled={isDeleting}
                     onClick={() => setShowDeleteConfirm(false)}
-                    className="px-4 py-2 rounded-xl text-sm font-bold bg-[var(--bg-base)] border border-[var(--border-color)] text-[var(--text-main)]"
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--surface-2)] border border-[var(--border-color)] text-[var(--text-main)] active:scale-[0.97]"
                   >
                     {t('non')}
                   </button>
@@ -412,10 +492,10 @@ export default function App() {
                     type="button"
                     disabled={isDeleting}
                     onClick={() => void confirmDeleteAccount()}
-                    className="px-4 py-2 rounded-xl text-sm font-bold bg-red-500 hover:bg-red-600 text-white shadow-md disabled:opacity-50 flex items-center gap-2"
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-contrast)] disabled:opacity-50 flex items-center gap-1.5 active:scale-[0.97]"
                   >
                     {isDeleting && (
-                      <Loader2 size={16} className="animate-spin" />
+                      <Loader2 size={14} className="animate-spin" />
                     )}
                     {t('oui')}
                   </button>

@@ -1,23 +1,244 @@
+@property --aurora-1 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #e11d48;
+}
+
+@property --aurora-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #9333ea;
+}
+
+@property --aurora-3 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #fb7185;
+}
+
+@property --tabs-fade-left {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --tabs-fade-right {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --list-rgb {
+  syntax: '<number>, <number>, <number>';
+  inherits: true;
+  initial-value: 206, 66, 87;
+}
+
+@property --list-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ce4257;
+}
+
+@property --wrapped-aura-1 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #e11d48;
+}
+
+@property --wrapped-aura-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #9333ea;
+}
+
+@property --wrapped-aura-3 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #fb7185;
+}
+
 :root {
-  --bg-base: #f0f2f5;
+  --bg-base: #f5f5f5;
+  --bg-deep: #eaeaea;
+  --surface-1: #ffffff;
+  --surface-2: #f0f0f0;
+  --surface-3: #e4e4e7;
+  --surface-hover: #dcdce0;
   --panel-bg: #ffffff;
-  --panel-bg-alt: #e2e8f0;
-  --text-main: #0f172a;
-  --text-muted: #64748b;
-  --border-color: #cbd5e1;
+  --panel-bg-alt: #f0f0f0;
+  --card-bg: #ffffff;
+  --track-bg: #d4d4d8;
+
+  --border-subtle: #e4e4e7;
+  --border-color: #d4d4d8;
+  --border-strong: #a1a1aa;
+
+  --text-main: #09090b;
+  --text-muted: #374151;
+  --text-faint: #4b5563;
+
   --primary: #ce4257;
-  --primary-hover: #e05268;
-  --shadow-color: rgba(252, 11, 43, 0.15);
+  --primary-hover: #b8374b;
+  --primary-text: #b8374b;
+  --primary-contrast: #ffffff;
+  --primary-soft: rgba(206, 66, 87, 0.12);
+  --primary-border: rgba(206, 66, 87, 0.45);
+
+  --gold: #c58f12;
+  --success-bg: #e6f4ed;
+  --success-text: #146c43;
+  --success-border: #b7e1cd;
+  --danger: #dc2626;
+
+  --shadow-color: rgba(20, 20, 22, 0.12);
+  --navbar-height: 56px;
+
+  --glass-bg: rgba(255, 255, 255, 0.62);
+  --glass-bg-hover: rgba(255, 255, 255, 0.85);
+  --glass-border: rgba(15, 23, 42, 0.09);
+  --card-border: rgba(15, 23, 42, 0.07);
+
+  --accent-reminder: #b45309;
+  --accent-reminder-fg: #ffffff;
+  --accent-reminder-soft: rgba(217, 119, 6, 0.08);
+  --accent-reminder-border: rgba(180, 83, 9, 0.25);
+  --accent-reminder-text: #b45309;
+
+  --aurora-1: #e11d48;
+  --aurora-2: #9333ea;
+  --aurora-3: #fb7185;
+  --aurora-opacity-1: 0.22;
+  --aurora-opacity-2: 0.20;
+  --aurora-opacity-3: 0.26;
+
+  --edge-fade-width: 44px;
+  --edge-fade-duration: 280ms;
+  --rail-arrow-inset: 12px;
+
+  --format-movie: #be123c;
+  --format-tv: #b45309;
+  --format-anime: #c2410c;
+  --format-manga: #0f766e;
+  --format-book: #6d28d9;
+  --format-default: #4b5563;
+
+  --badge-finished-bg: rgba(16, 185, 129, 0.15);
+  --badge-finished-text: #047857;
+  --badge-releasing-bg: rgba(14, 165, 233, 0.15);
+  --badge-releasing-text: #0369a1;
+  --badge-upcoming-bg: rgba(245, 158, 11, 0.15);
+  --badge-upcoming-text: #b45309;
+  --badge-hiatus-bg: rgba(100, 116, 139, 0.15);
+  --badge-hiatus-text: #334155;
+  --badge-cancelled-bg: rgba(244, 63, 94, 0.15);
+  --badge-cancelled-text: #be123c;
+
+  --modal-backdrop: rgba(15, 23, 42, 0.35);
+
+  --wrapped-bg-top: #f7f4f0;
+  --wrapped-bg-bottom: #e9e4dc;
+  --wrapped-card-bg: rgba(255, 255, 255, 0.65);
+  --wrapped-card-border: rgba(15, 23, 42, 0.08);
+  --wrapped-text-strong: #09090b;
+  --wrapped-text-muted: #374151;
+  --wrapped-aura-opacity-1: 0.24;
+  --wrapped-aura-opacity-2: 0.22;
+  --wrapped-aura-opacity-3: 0.26;
+  --wrapped-aura-blend: normal;
+  --wrapped-aura-1: #e11d48;
+  --wrapped-aura-2: #9333ea;
+  --wrapped-aura-3: #fb7185;
 }
 
 .dark {
-  --bg-base: #2a2a2a;
-  --panel-bg: #333333;
-  --panel-bg-alt: #1a1a1a;
+  --bg-base: #0a0a0a;
+  --bg-deep: #000000;
+  --surface-1: #0a0a0a;
+  --surface-2: #111111;
+  --surface-3: #181818;
+  --surface-hover: #1c1c1c;
+  --panel-bg: #0a0a0a;
+  --panel-bg-alt: #141414;
+  --card-bg: #141414;
+  --track-bg: #262626;
+
+  --border-subtle: #1a1a1a;
+  --border-color: #222222;
+  --border-strong: #333333;
+
   --text-main: #ffffff;
-  --text-muted: #a0a0a0;
-  --border-color: #444444;
+  --text-muted: #a1a1aa;
+  --text-faint: #666666;
+
   --primary: #ce4257;
   --primary-hover: #e05268;
-  --shadow-color: rgba(206, 66, 87, 0.25);
+  --primary-text: #ce4257;
+  --primary-contrast: #ffffff;
+  --primary-soft: rgba(206, 66, 87, 0.14);
+  --primary-border: rgba(206, 66, 87, 0.55);
+
+  --gold: #eab308;
+  --success-bg: #0b1c14;
+  --success-text: #52b788;
+  --success-border: #163527;
+  --danger: #ef4444;
+
+  --shadow-color: rgba(0, 0, 0, 0.55);
+
+  --glass-bg: rgba(255, 255, 255, 0.08);
+  --glass-bg-hover: rgba(255, 255, 255, 0.14);
+  --glass-border: rgba(255, 255, 255, 0.10);
+  --card-border: rgba(255, 255, 255, 0.06);
+
+  --accent-reminder: #f59e0b;
+  --accent-reminder-fg: #0f172a;
+  --accent-reminder-soft: rgba(245, 158, 11, 0.12);
+  --accent-reminder-border: rgba(245, 158, 11, 0.28);
+  --accent-reminder-text: #fbbf24;
+
+  --aurora-1: #e11d48;
+  --aurora-2: #9333ea;
+  --aurora-3: #fb7185;
+  --aurora-opacity-1: 0.62;
+  --aurora-opacity-2: 0.54;
+  --aurora-opacity-3: 0.66;
+
+  --edge-fade-width: 52px;
+  --edge-fade-duration: 280ms;
+  --rail-arrow-inset: 12px;
+
+  --format-movie: #fb7185;
+  --format-tv: #fbbf24;
+  --format-anime: #fb923c;
+  --format-manga: #2dd4bf;
+  --format-book: #a78bfa;
+  --format-default: #a1a1aa;
+
+  --badge-finished-bg: rgba(16, 185, 129, 0.15);
+  --badge-finished-text: #34d399;
+  --badge-releasing-bg: rgba(14, 165, 233, 0.15);
+  --badge-releasing-text: #38bdf8;
+  --badge-upcoming-bg: rgba(245, 158, 11, 0.15);
+  --badge-upcoming-text: #fbbf24;
+  --badge-hiatus-bg: rgba(100, 116, 139, 0.15);
+  --badge-hiatus-text: #cbd5e1;
+  --badge-cancelled-bg: rgba(244, 63, 94, 0.15);
+  --badge-cancelled-text: #fb7185;
+
+  --modal-backdrop: rgba(0, 0, 0, 0.65);
+
+  --wrapped-bg-top: #0b0710;
+  --wrapped-bg-bottom: #050506;
+  --wrapped-card-bg: rgba(255, 255, 255, 0.05);
+  --wrapped-card-border: rgba(255, 255, 255, 0.08);
+  --wrapped-text-strong: #ffffff;
+  --wrapped-text-muted: #a1a1aa;
+  --wrapped-aura-opacity-1: 0.62;
+  --wrapped-aura-opacity-2: 0.52;
+  --wrapped-aura-opacity-3: 0.64;
+  --wrapped-aura-blend: screen;
+  --wrapped-aura-1: #e11d48;
+  --wrapped-aura-2: #9333ea;
+  --wrapped-aura-3: #fb7185;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { LibraryItem, LibraryStatus } from '../types/media';
 import type { UserData } from '../types/user';
@@ -13,6 +13,10 @@ export function useLibrary(user: UserData | null) {
   const [isLibraryLoading, setIsLibraryLoading] = useState(true);
   const [lastInteractedId, setLastInteractedId] = useState<string | null>(null);
   const [dbError, setDbError] = useState<string | null>(null);
+
+  // Ref toujours à jour : évite de recréer les callbacks à chaque mutation
+  const libraryRef = useRef<LibraryItem[]>(userLibrary);
+  libraryRef.current = userLibrary;
 
   const fetchLibrary = useCallback(async () => {
     if (!user) {
@@ -55,7 +59,7 @@ export function useLibrary(user: UserData | null) {
       updates: Partial<LibraryItem>,
       options?: { touchUpdatedAt?: boolean }
     ): Promise<SafeUpdateResult> => {
-      const previous = userLibrary.find((item) => item.id === id);
+      const previous = libraryRef.current.find((item) => item.id === id);
       const payload: Partial<LibraryItem> = {
         ...updates,
         ...(options?.touchUpdatedAt === false
@@ -88,7 +92,7 @@ export function useLibrary(user: UserData | null) {
       setDbError(null);
       return { ok: true };
     },
-    [userLibrary]
+    []
   );
 
   const addToLibrary = useCallback(
@@ -127,7 +131,7 @@ export function useLibrary(user: UserData | null) {
 
   const removeFromLibrary = useCallback(
     async (id: string): Promise<SafeUpdateResult> => {
-      const previous = userLibrary.find((item) => item.id === id);
+      const previous = libraryRef.current.find((item) => item.id === id);
       setUserLibrary((prev) => prev.filter((item) => item.id !== id));
 
       const { error } = await supabase
@@ -148,7 +152,7 @@ export function useLibrary(user: UserData | null) {
       setDbError(null);
       return { ok: true };
     },
-    [userLibrary]
+    []
   );
 
   const updateProgress = useCallback(

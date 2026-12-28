@@ -1,12 +1,29 @@
 import type { MediaItem } from '../types/media';
 
+export type AniListFeedMode = 'search' | 'upcoming' | 'airing';
+
 export const fetchAniList = async (
   query: string,
-  isUpcoming = false
+  modeOrUpcoming: boolean | AniListFeedMode = 'search'
 ): Promise<MediaItem[]> => {
+  const mode: AniListFeedMode =
+    typeof modeOrUpcoming === 'boolean'
+      ? modeOrUpcoming
+        ? 'upcoming'
+        : 'search'
+      : modeOrUpcoming;
+
   const hasQuery = query.trim().length > 0;
-  const statusFilter = isUpcoming ? ', status_in: [NOT_YET_RELEASED, RELEASING]' : '';
-  const sortFilter = isUpcoming ? ', sort: POPULARITY_DESC' : '';
+  const statusFilter =
+    mode === 'upcoming'
+      ? ', status_in: [NOT_YET_RELEASED]'
+      : mode === 'airing'
+      ? ', status_in: [RELEASING]'
+      : '';
+  const sortFilter =
+    mode === 'upcoming' || mode === 'airing'
+      ? ', sort: POPULARITY_DESC'
+      : '';
   const searchArg = hasQuery ? ', search: $search' : '';
   const varDecl = hasQuery ? '($search: String)' : '';
   const variables = hasQuery ? { search: query } : {};
@@ -49,7 +66,10 @@ export const fetchAniList = async (
     id: String(item.id),
     source: 'anilist',
     title: String(
-      item.title?.english || item.title?.romaji || item.title?.native || 'Titre inconnu'
+      item.title?.english ||
+        item.title?.romaji ||
+        item.title?.native ||
+        'Titre inconnu'
     ),
     cover: item.coverImage?.large || null,
     type: 'anime',
@@ -68,7 +88,9 @@ export const fetchAniList = async (
   })) as MediaItem[];
 };
 
-export const fetchAniListManga = async (query: string): Promise<MediaItem[]> => {
+export const fetchAniListManga = async (
+  query: string
+): Promise<MediaItem[]> => {
   if (query.length < 3) return [];
 
   const graphqlQuery = `
@@ -115,7 +137,10 @@ export const fetchAniListManga = async (query: string): Promise<MediaItem[]> => 
 
     return mediaList.map((item: any) => {
       const title =
-        item.title?.english || item.title?.romaji || item.title?.native || 'Titre inconnu';
+        item.title?.english ||
+        item.title?.romaji ||
+        item.title?.native ||
+        'Titre inconnu';
       const year = item.seasonYear || item.startDate?.year || 'N/A';
       return {
         id: String(item.id),
@@ -130,6 +155,7 @@ export const fetchAniListManga = async (query: string): Promise<MediaItem[]> => 
         totalEpisodes: item.chapters || item.volumes || null,
         isAiring: item.status === 'RELEASING',
         genres: [],
+        prod_status: item.status ? String(item.status) : undefined,
         isAdult: item.isAdult || false,
         creator: undefined,
       } satisfies MediaItem;
