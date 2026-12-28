@@ -135,10 +135,14 @@ export default function App() {
     const onScroll = () => {
       setIsScrolled(window.scrollY > 16);
     };
+    
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [currentTab]);
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {

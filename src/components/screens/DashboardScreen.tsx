@@ -107,6 +107,9 @@ export const DashboardScreen = ({
   useEffect(() => {
     updateTabsScroll();
   }, [activeFilter, updateTabsScroll]);
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [activeFilter]);
 
   useEffect(() => {
     if (!isFormatOpen && !isTagOpen) return;
