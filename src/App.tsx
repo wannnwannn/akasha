@@ -47,6 +47,7 @@ export default function App() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [skipPageAnim, setSkipPageAnim] = useState(false);
 
   const tabHistoryPushed = useRef(false);
 
@@ -99,6 +100,7 @@ export default function App() {
       const currIdx = MAIN_TABS.indexOf(currentTab);
       const newIdx = MAIN_TABS.indexOf(newTab);
       setPageDirection(newIdx > currIdx ? 'right' : 'left');
+      setSkipPageAnim(false);
       setCurrentTab(newTab);
       try {
         window.history.pushState(
@@ -116,17 +118,19 @@ export default function App() {
   // Retour Android / geste : revenir à l'onglet précédent sans quitter le site
   useEffect(() => {
     const onPopState = (e: PopStateEvent) => {
-    const state = e.state as { akashaTab?: MainTab; akashaModal?: boolean } | null;
-    if (state?.akashaModal) return;
-    if (state?.akashaTab && MAIN_TABS.includes(state.akashaTab)) {
-      setCurrentTab(state.akashaTab);
-      return;
-    }
-    if (tabHistoryPushed.current) {
-      setCurrentTab('dashboard');
-      tabHistoryPushed.current = false;
-    }
-  };
+      const state = e.state as { akashaTab?: MainTab; akashaModal?: boolean } | null;
+      if (state?.akashaModal) return;
+      if (state?.akashaTab && MAIN_TABS.includes(state.akashaTab)) {
+        setSkipPageAnim(true);
+        setCurrentTab(state.akashaTab);
+        return;
+      }
+      if (tabHistoryPushed.current) {
+        setSkipPageAnim(true);
+        setCurrentTab('dashboard');
+        tabHistoryPushed.current = false;
+      }
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
@@ -349,7 +353,9 @@ export default function App() {
             <div
               key={currentTab}
               className={`w-full ${
-                pageDirection === 'right'
+                skipPageAnim
+                  ? ''
+                  : pageDirection === 'right'
                   ? 'animate-page-right'
                   : 'animate-page-left'
               }`}
