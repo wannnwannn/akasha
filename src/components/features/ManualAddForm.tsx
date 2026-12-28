@@ -39,7 +39,7 @@ export const ManualAddForm = ({
   fetchLibrary,
   userLibrary = [],
 }: ManualAddFormProps) => {
-  const { t, lang } = useLang();
+  const { t } = useLang();
 
   const [title, setTitle] = useState('');
   const [type, setType] = useState('movie');
